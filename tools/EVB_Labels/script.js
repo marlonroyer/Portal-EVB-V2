@@ -424,7 +424,7 @@ function criarEtiquetaRedeterminacaoSimples(registro) {
     conteudo.appendChild(linhaColetor);
 
     const determinadorTexto = registro.determinador
-        ? `Det.: ${registro.determinador}${registro.numeroColeta ? ` ${registro.numeroColeta}` : ''}`
+        ? `Det.: ${registro.determinador}`
         : 'Det.:';
     appendText(conteudo, 'div', 'redeterminador', determinadorTexto);
     appendText(conteudo, 'div', 'data-redeterminacao', `Data: ${formatDeterminationDate(registro) || '____ / ____ / ____'}`);
