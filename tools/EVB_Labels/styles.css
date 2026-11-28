@@ -747,10 +747,11 @@ body {
 }
 
 .etiqueta-redeterminacao-simples {
-    align-items: stretch;
+    align-items: center;
     display: grid;
-    grid-template-columns: 1fr 3.05cm;
-    padding: 0.18cm 0.2cm;
+    grid-template-columns: 1fr 2.2cm;
+    column-gap: 0.14cm;
+    padding: 0.12cm 0.22cm;
     position: relative;
 }
 
@@ -759,69 +760,88 @@ body {
     flex-direction: column;
     justify-content: center;
     min-width: 0;
+    overflow: visible;
 }
 
-/* Ajustes para evitar overflow e permitir quebra/limitação de linhas */
+.etiqueta-redeterminacao-simples .redet-simples-conteudo > div {
+    overflow: visible;
+}
+
 .etiqueta-redeterminacao-simples .evb {
-    font-size: 18px;
-    line-height: 1;
-    margin-bottom: 3px;
+    font-size: 13.5px;
+    line-height: 1.15;
+    margin-bottom: 1px;
 }
 
 .etiqueta-redeterminacao-simples .nome-aceito-label {
-    color: #121212;
-    font-size: 11px;
-    line-height: 1.05;
+    color: #5C3A2B;
+    font-size: 8.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    margin-bottom: 0;
 }
 
 .etiqueta-redeterminacao-simples .nome-cientifico {
-    font-size: 16px;
-    line-height: 1.05;
-    margin-bottom: 4px;
+    font-size: 11.5px;
+    line-height: 1.18;
+    margin-bottom: 2px;
     white-space: normal;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    overflow: visible;
 }
 
 .etiqueta-redeterminacao-simples .genero,
 .etiqueta-redeterminacao-simples .epiteto {
-    font-size: 16px;
-    line-height: 1.05;
+    font-size: 11.5px;
+    line-height: 1.18;
 }
 
 .etiqueta-redeterminacao-simples .autor {
-    font-size: 12px;
-    line-height: 1.08;
+    font-size: 9px;
+    line-height: 1.18;
 }
 
 .etiqueta-redeterminacao-simples .familia {
-    font-size: 12px;
-    line-height: 1.05;
+    font-size: 9.5px;
+    line-height: 1.18;
+    margin-bottom: 1px;
 }
 
-.etiqueta-redeterminacao-simples .linha-coletor,
-.etiqueta-redeterminacao-simples .Coletor,
-.etiqueta-redeterminacao-simples .NumeroColeta,
+.etiqueta-redeterminacao-simples .linha-coletor {
+    color: #121212;
+    font-size: 9.5px;
+    line-height: 1.18;
+    white-space: nowrap;
+    overflow: visible;
+}
+
+.etiqueta-redeterminacao-simples .Coletor {
+    color: #121212;
+    font-size: 9.5px;
+    line-height: 1.18;
+}
+
+.etiqueta-redeterminacao-simples .NumeroColeta {
+    color: #121212;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.18;
+}
+
 .etiqueta-redeterminacao-simples .redeterminador,
 .etiqueta-redeterminacao-simples .data-redeterminacao {
     color: #121212;
-    font-size: 12px;
-    line-height: 1.1;
-}
-
-.etiqueta-redeterminacao-simples .redeterminador,
-.etiqueta-redeterminacao-simples .data-redeterminacao {
-    font-weight: 800;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1.18;
 }
 
 .redet-simples-logo {
     align-self: center;
-    height: 2.35cm;
     justify-self: center;
-    max-width: 2.8cm;
+    height: auto;
+    width: auto;
+    max-height: 1.75cm;
+    max-width: 1.95cm;
     object-fit: contain;
     opacity: 0.95;
 }
