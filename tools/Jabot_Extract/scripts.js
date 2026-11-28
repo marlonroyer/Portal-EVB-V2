@@ -1,6 +1,5 @@
 // ============================================
-// JABOT Extract - Detecção Dinâmica por Âncoras + Auto-Trim
-// Independente de margens, colunas ou deslocamentos fixos
+// JABOT Extract - Detecção Dinâmica + Remoção de Bordas + Modos de Recorte
 // ============================================
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js';
@@ -49,12 +48,20 @@ const elements = {
     selectAllPagesBtn: document.getElementById('selectAllPagesBtn'),
     deselectAllPagesBtn: document.getElementById('deselectAllPagesBtn'),
     invertSelectionBtn: document.getElementById('invertSelectionBtn'),
-    clearResultsBtn: document.getElementById('clearResultsBtn')
+    clearResultsBtn: document.getElementById('clearResultsBtn'),
+    cropModeSelect: document.getElementById('cropMode')
 };
 
 const PDF_RENDER_SCALE = 9.0;
 const CROP_PADDING_PT = { x: 6, y: 4 }; // Margem branca (em pontos PDF) ao redor do código recortado
+const DARK_INK_THRESHOLD = 115;         // Ignora linhas/bordas cinza-claras e captura apenas texto/barras pretos
+const ANTI_ALIAS_MARGIN_PX = 3;         // Folga mínima para preservar suavização das letras e barras
 const FALLBACK_GRID = { rows: 11, cols: 4 };
+const CROP_MODES = {
+    FULL: 'full',
+    NO_TOP_TEXT: 'no-top-text',
+    BARCODE_ONLY: 'barcode-only'
+};
 const DEBUG = false;
 
 function debugLog(...args) {
@@ -91,11 +98,75 @@ function ensureTesseract() {
 }
 
 // ============================================
-// Inicialização
+// Inicialização e Controle de Modo de Recorte
 // ============================================
 document.addEventListener('DOMContentLoaded', function() {
+    ensureCropModeControl();
     setupEventListeners();
 });
+
+function ensureCropModeControl() {
+    if (elements.cropModeSelect) return;
+
+    const existing = document.getElementById('cropMode');
+    if (existing) {
+        elements.cropModeSelect = existing;
+        return;
+    }
+
+    if (!elements.configCard) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'form-group crop-mode-group';
+    wrapper.style.marginTop = '12px';
+
+    const label = document.createElement('label');
+    label.setAttribute('for', 'cropMode');
+    label.textContent = 'Modo de recorte da imagem:';
+    label.style.display = 'block';
+    label.style.fontWeight = '600';
+    label.style.marginBottom = '6px';
+
+    const select = document.createElement('select');
+    select.id = 'cropMode';
+    select.name = 'cropMode';
+    select.style.width = '100%';
+    select.style.padding = '8px 10px';
+    select.style.borderRadius = '6px';
+    select.style.border = '1px solid #cbd5e1';
+    select.style.fontSize = '0.95rem';
+    select.style.backgroundColor = '#ffffff';
+
+    const options = [
+        { value: CROP_MODES.FULL, text: 'Completo (texto superior + barras + código inferior)' },
+        { value: CROP_MODES.NO_TOP_TEXT, text: 'Sem texto superior (barras + código inferior)' },
+        { value: CROP_MODES.BARCODE_ONLY, text: 'Somente código de barras (apenas barras)' }
+    ];
+
+    options.forEach(opt => {
+        const optionEl = document.createElement('option');
+        optionEl.value = opt.value;
+        optionEl.textContent = opt.text;
+        select.appendChild(optionEl);
+    });
+
+    wrapper.appendChild(label);
+    wrapper.appendChild(select);
+
+    const prefixInput = document.getElementById('prefixInput');
+    if (prefixInput && prefixInput.parentElement && elements.configCard.contains(prefixInput.parentElement)) {
+        prefixInput.parentElement.insertAdjacentElement('afterend', wrapper);
+    } else {
+        elements.configCard.appendChild(wrapper);
+    }
+
+    elements.cropModeSelect = select;
+}
+
+function getSelectedCropMode() {
+    const select = elements.cropModeSelect || document.getElementById('cropMode');
+    return select ? select.value : CROP_MODES.FULL;
+}
 
 function setupEventListeners() {
     elements.pdfInput.addEventListener('change', function(event) {
@@ -241,7 +312,8 @@ function showPageSelection(totalPages) {
 // Processamento Principal
 // ============================================
 async function processSelectedPages(pages) {
-    debugLog('Iniciando processamento das páginas:', pages);
+    const cropMode = getSelectedCropMode();
+    debugLog('Iniciando processamento das páginas:', pages, '| Modo de recorte:', cropMode);
 
     state.allBarcodes = [];
     state.usedFileNames = new Set();
@@ -297,7 +369,7 @@ async function processSelectedPages(pages) {
                 }).promise;
 
                 debugLog(`Extraindo códigos de barras da página ${pageNumber}...`);
-                const barcodes = await extractBarcodesFromPage(page, canvas, viewport);
+                const barcodes = await extractBarcodesFromPage(page, canvas, viewport, cropMode);
                 totalBlank += barcodes.blankCount || 0;
                 debugLog(`Encontrados ${barcodes.length} códigos de barras`);
 
@@ -413,15 +485,15 @@ function openFilePicker(event) {
 }
 
 // ============================================
-// Extração Dinâmica Baseada nas Âncoras do PDF + Auto-Trim
+// Extração Dinâmica Baseada nas Âncoras do PDF + Auto-Trim Sem Bordas
 // ============================================
-async function extractBarcodesFromPage(page, canvas, viewport) {
+async function extractBarcodesFromPage(page, canvas, viewport, cropMode) {
     const anchors = await extractBarcodeAnchors(page, viewport);
 
     // Fallback caso o PDF não tenha camada de texto (ex.: PDF escaneado)
     if (anchors.length === 0) {
         debugLog('Nenhuma âncora de texto EVB encontrada. Usando grade de contingência.');
-        return extractBarcodesFallbackGrid(canvas);
+        return extractBarcodesFallbackGrid(canvas, cropMode);
     }
 
     const pairedHeights = anchors
@@ -433,7 +505,6 @@ async function extractBarcodesFromPage(page, canvas, viewport) {
         ? median(pairedHeights)
         : canvas.height / (FALLBACK_GRID.rows * 1.35);
 
-    // Ajusta âncoras que tenham apenas 1 texto (expande para cima estimando altura da etiqueta)
     anchors.forEach(anchor => {
         if (anchor.items.length === 1) {
             anchor.top = Math.max(0, anchor.bottom - medianLabelHeight);
@@ -504,7 +575,7 @@ async function extractBarcodesFromPage(page, canvas, viewport) {
     const barcodes = [];
     let blankCount = 0;
 
-    // 3. Recorta cada etiqueta dentro da sua janela segura + auto-trim de tinta
+    // 3. Recorta cada etiqueta dentro da sua janela segura + segmentação por faixas
     for (let r = 0; r < rows.length; r++) {
         const row = rows[r];
         const topLimit = r > 0
@@ -517,7 +588,6 @@ async function extractBarcodesFromPage(page, canvas, viewport) {
         for (let i = 0; i < row.items.length; i++) {
             const anchor = row.items[i];
 
-            // Encontra o índice da coluna mais próxima
             let colIdx = 0;
             let bestDist = Infinity;
             for (let c = 0; c < colCenters.length; c++) {
@@ -545,13 +615,13 @@ async function extractBarcodesFromPage(page, canvas, viewport) {
                 continue;
             }
 
-            const inkBox = findInkBoundingBox(canvas, searchX, searchY, searchW, searchH);
-            if (!inkBox) {
+            const cropBox = findBarcodeCropBox(canvas, searchX, searchY, searchW, searchH, cropMode);
+            if (!cropBox) {
                 blankCount++;
                 continue;
             }
 
-            const barcodeCanvas = cropWithWhitePadding(canvas, inkBox, padX, padY);
+            const barcodeCanvas = cropWithWhitePadding(canvas, cropBox, padX, padY);
             const src = barcodeCanvas.toDataURL('image/png');
             const barcodeImage = new Image();
             barcodeImage.src = src;
@@ -609,7 +679,6 @@ async function extractBarcodeAnchors(page, viewport) {
         });
     });
 
-    // Agrupa textos do mesmo código somente se estiverem próximos (evita fundir cópias repetidas na mesma página)
     const maxPairDistX = viewport.width * 0.16;
     const maxPairDistY = viewport.height * 0.14;
     const clusters = [];
@@ -646,48 +715,131 @@ async function extractBarcodeAnchors(page, viewport) {
     return clusters;
 }
 
-function findInkBoundingBox(canvas, startX, startY, width, height) {
+// Localiza somente a tinta preta (ignorando bordas cinzas) e aplica o modo de recorte escolhido
+function findBarcodeCropBox(canvas, startX, startY, width, height, cropMode) {
     const context = canvas.getContext('2d', { willReadFrequently: true });
     const imageData = context.getImageData(startX, startY, width, height);
     const { data } = imageData;
 
-    const step = 2;
-    let minX = width;
-    let minY = height;
-    let maxX = -1;
-    let maxY = -1;
-    let inkCount = 0;
+    const stepX = 2;
+    const rowDarkCounts = new Uint32Array(height);
+    const rowMinX = new Int32Array(height).fill(width);
+    const rowMaxX = new Int32Array(height).fill(-1);
+    let totalDarkPixels = 0;
 
-    for (let y = 0; y < height; y += step) {
+    for (let y = 0; y < height; y++) {
         const rowOffset = y * width;
-        for (let x = 0; x < width; x += step) {
+        let darkInRow = 0;
+        let rMinX = width;
+        let rMaxX = -1;
+
+        for (let x = 0; x < width; x += stepX) {
             const idx = (rowOffset + x) * 4;
-            const a = data[idx + 3];
-            if (a < 20) continue;
+            if (data[idx + 3] < 20) continue;
 
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-
-            if (r < 235 || g < 235 || b < 235) {
-                inkCount++;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                if (y > maxY) maxY = y;
+            const luminance = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+            if (luminance < DARK_INK_THRESHOLD) {
+                darkInRow++;
+                if (x < rMinX) rMinX = x;
+                if (x > rMaxX) rMaxX = x;
             }
+        }
+
+        if (darkInRow >= 2) {
+            rowDarkCounts[y] = darkInRow;
+            rowMinX[y] = rMinX;
+            rowMaxX[y] = rMaxX;
+            totalDarkPixels += darkInRow;
         }
     }
 
-    if (inkCount < 25 || maxX <= minX || maxY <= minY) {
+    if (totalDarkPixels < 30) {
         return null;
     }
 
-    // Compensa o passo de amostragem de 2 px
-    const safeMinX = Math.max(0, minX - step);
-    const safeMinY = Math.max(0, minY - step);
-    const safeMaxX = Math.min(width - 1, maxX + step);
-    const safeMaxY = Math.min(height - 1, maxY + step);
+    // Segmenta faixas horizontais contínuas (ex.: [texto superior, código de barras, texto inferior])
+    const rawBands = [];
+    let inBand = false;
+    let currentBand = null;
+
+    for (let y = 0; y < height; y++) {
+        if (rowDarkCounts[y] > 0) {
+            if (!inBand) {
+                inBand = true;
+                currentBand = {
+                    startY: y,
+                    endY: y,
+                    totalDark: rowDarkCounts[y]
+                };
+            } else {
+                currentBand.endY = y;
+                currentBand.totalDark += rowDarkCounts[y];
+            }
+        } else if (inBand) {
+            rawBands.push(currentBand);
+            inBand = false;
+            currentBand = null;
+        }
+    }
+    if (inBand && currentBand) {
+        rawBands.push(currentBand);
+    }
+
+    // Une faixas separadas por lacunas minúsculas (ruído de 1–4 px)
+    const mergedBands = [];
+    for (const band of rawBands) {
+        const prev = mergedBands[mergedBands.length - 1];
+        if (prev && (band.startY - prev.endY) <= 4) {
+            prev.endY = band.endY;
+            prev.totalDark += band.totalDark;
+        } else {
+            mergedBands.push({ ...band });
+        }
+    }
+
+    // Remove ruídos muito pequenos
+    const bands = mergedBands.filter(b => (b.endY - b.startY + 1) >= 6);
+    if (bands.length === 0) {
+        return null;
+    }
+
+    // A faixa do código de barras é sempre a de maior densidade total de tinta preta
+    let barcodeBandIndex = 0;
+    for (let i = 1; i < bands.length; i++) {
+        if (bands[i].totalDark > bands[barcodeBandIndex].totalDark) {
+            barcodeBandIndex = i;
+        }
+    }
+
+    let selectedStartY = bands[0].startY;
+    let selectedEndY = bands[bands.length - 1].endY;
+
+    if (cropMode === CROP_MODES.NO_TOP_TEXT) {
+        selectedStartY = bands[barcodeBandIndex].startY;
+        selectedEndY = bands[bands.length - 1].endY;
+    } else if (cropMode === CROP_MODES.BARCODE_ONLY) {
+        selectedStartY = bands[barcodeBandIndex].startY;
+        selectedEndY = bands[barcodeBandIndex].endY;
+    }
+
+    // Calcula limites horizontais exatos apenas para as faixas selecionadas
+    let minX = width;
+    let maxX = -1;
+    for (let y = selectedStartY; y <= selectedEndY; y++) {
+        if (rowDarkCounts[y] > 0) {
+            if (rowMinX[y] < minX) minX = rowMinX[y];
+            if (rowMaxX[y] > maxX) maxX = rowMaxX[y];
+        }
+    }
+
+    if (maxX <= minX || selectedEndY <= selectedStartY) {
+        return null;
+    }
+
+    const safeMinX = Math.max(0, minX - ANTI_ALIAS_MARGIN_PX);
+    const safeMaxX = Math.min(width - 1, maxX + stepX + ANTI_ALIAS_MARGIN_PX);
+    const safeMinY = Math.max(0, selectedStartY - ANTI_ALIAS_MARGIN_PX);
+    const safeMaxY = Math.min(height - 1, selectedEndY + ANTI_ALIAS_MARGIN_PX);
 
     return {
         x: startX + safeMinX,
@@ -716,7 +868,7 @@ function cropWithWhitePadding(sourceCanvas, box, padX, padY) {
 }
 
 // Contingência para PDFs sem texto pesquisável
-function extractBarcodesFallbackGrid(canvas) {
+function extractBarcodesFallbackGrid(canvas, cropMode) {
     const barcodes = [];
     const cellW = canvas.width / FALLBACK_GRID.cols;
     const cellH = canvas.height / FALLBACK_GRID.rows;
@@ -731,13 +883,13 @@ function extractBarcodesFallbackGrid(canvas) {
             const w = Math.floor(cellW);
             const h = Math.floor(cellH);
 
-            const inkBox = findInkBoundingBox(canvas, x, y, w, h);
-            if (!inkBox) {
+            const cropBox = findBarcodeCropBox(canvas, x, y, w, h, cropMode);
+            if (!cropBox) {
                 blankCount++;
                 continue;
             }
 
-            const barcodeCanvas = cropWithWhitePadding(canvas, inkBox, padX, padY);
+            const barcodeCanvas = cropWithWhitePadding(canvas, cropBox, padX, padY);
             const src = barcodeCanvas.toDataURL('image/png');
             const barcodeImage = new Image();
             barcodeImage.src = src;
