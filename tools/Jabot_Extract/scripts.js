@@ -1,13 +1,13 @@
 // ============================================
-// JABOT Extract - Versão Híbrida Profissional
-// Preserva a lógica original 100% funcional
+// JABOT Extract - Detecção Dinâmica por Âncoras + Auto-Trim
+// Independente de margens, colunas ou deslocamentos fixos
 // ============================================
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js';
 
 const CDN = {
     quagga: 'https://cdn.jsdelivr.net/npm/quagga@0.12.1/dist/quagga.min.js',
-    tesseract: 'https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js'
+    tesseract: 'https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.js'
 };
 
 // Estado Global
@@ -53,11 +53,8 @@ const elements = {
 };
 
 const PDF_RENDER_SCALE = 9.0;
-const BARCODE_GRID = {
-    rows: 11,
-    cols: 4,
-    total: 44
-};
+const CROP_PADDING_PT = { x: 6, y: 4 }; // Margem branca (em pontos PDF) ao redor do código recortado
+const FALLBACK_GRID = { rows: 11, cols: 4 };
 const DEBUG = false;
 
 function debugLog(...args) {
@@ -101,7 +98,6 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 function setupEventListeners() {
-    // Upload de arquivo tradicional
     elements.pdfInput.addEventListener('change', function(event) {
         const file = event.target.files[0];
         if (file && file.type === 'application/pdf') {
@@ -134,36 +130,34 @@ function setupEventListeners() {
     if (elements.clearResultsBtn) {
         elements.clearResultsBtn.addEventListener('click', clearResults);
     }
-    
-    // Drag and Drop
+
     if (elements.dropZone) {
         elements.dropZone.addEventListener('dragover', function(e) {
             e.preventDefault();
             e.stopPropagation();
             this.classList.add('drag-over');
         });
-        
+
         elements.dropZone.addEventListener('dragleave', function(e) {
             e.preventDefault();
             e.stopPropagation();
             this.classList.remove('drag-over');
         });
-        
+
         elements.dropZone.addEventListener('drop', function(e) {
             e.preventDefault();
             e.stopPropagation();
             this.classList.remove('drag-over');
-            
+
             const file = e.dataTransfer.files[0];
             if (file) handleFileSelect(file);
         });
-        
+
         elements.dropZone.addEventListener('click', function() {
             elements.pdfInput.click();
         });
     }
-    
-    // Download All
+
     if (elements.downloadAllBtn) {
         elements.downloadAllBtn.addEventListener('click', handleDownloadAll);
     }
@@ -171,14 +165,13 @@ function setupEventListeners() {
 
 function handleFileSelect(file) {
     debugLog('PDF carregado:', file.name);
-    
-    // Mostrar arquivo selecionado
+
     if (elements.dropZone) elements.dropZone.style.display = 'none';
     if (elements.fileSelected) {
         elements.fileSelected.style.display = 'flex';
         elements.fileName.textContent = file.name;
     }
-    
+
     const fileReader = new FileReader();
     fileReader.onload = function() {
         const typedArray = new Uint8Array(this.result);
@@ -192,12 +185,12 @@ function handleFileSelect(file) {
 }
 
 // ============================================
-// Carregamento do PDF (LÓGICA ORIGINAL)
+// Carregamento do PDF
 // ============================================
 function loadPDF(data) {
     debugLog('Iniciando carregamento do PDF...');
     const loadingTask = pdfjsLib.getDocument({ data });
-    
+
     loadingTask.promise.then(function(pdf) {
         debugLog('PDF carregado com sucesso. Total de páginas:', pdf.numPages);
         state.pdfDoc = pdf;
@@ -211,35 +204,33 @@ function loadPDF(data) {
 function showPageSelection(totalPages) {
     const pageCheckboxes = elements.pageCheckboxes;
     pageCheckboxes.innerHTML = '';
-    
+
     for (let i = 1; i <= totalPages; i++) {
         const label = document.createElement('label');
         label.innerHTML = `<input type="checkbox" name="page" value="${i}" checked> Página ${i}`;
         pageCheckboxes.appendChild(label);
     }
-    
-    // Mostrar cards
+
     if (elements.configCard) elements.configCard.style.display = 'block';
     if (elements.pagesCard) elements.pagesCard.style.display = 'block';
     if (elements.pageCount) elements.pageCount.textContent = `${totalPages} páginas`;
-    
-    // Configurar botão de processamento
+
     const processBtn = document.getElementById('processPages');
     if (processBtn) {
         const newBtn = processBtn.cloneNode(true);
         processBtn.parentNode.replaceChild(newBtn, processBtn);
-        
+
         newBtn.addEventListener('click', function() {
             const selectedPages = [];
             document.querySelectorAll('input[name="page"]:checked').forEach(function(checkbox) {
-                selectedPages.push(parseInt(checkbox.value));
+                selectedPages.push(parseInt(checkbox.value, 10));
             });
-            
+
             if (selectedPages.length === 0) {
                 alert('Por favor, selecione pelo menos uma página.');
                 return;
             }
-            
+
             debugLog('Páginas selecionadas:', selectedPages);
             processSelectedPages(selectedPages);
         });
@@ -247,41 +238,38 @@ function showPageSelection(totalPages) {
 }
 
 // ============================================
-// Processamento (LÓGICA ORIGINAL - 100% FUNCIONAL)
+// Processamento Principal
 // ============================================
 async function processSelectedPages(pages) {
     debugLog('Iniciando processamento das páginas:', pages);
-    
-    // Resetar estado
+
     state.allBarcodes = [];
     state.usedFileNames = new Set();
     state.processingStartTime = Date.now();
-    
-    // Mostrar cards de progresso e resultados
+
     if (elements.progressCard) elements.progressCard.style.display = 'block';
     if (elements.resultsCard) elements.resultsCard.style.display = 'block';
     if (elements.processingStats) elements.processingStats.style.display = 'none';
-    
+
     const imageContainer = elements.imageContainer;
     imageContainer.innerHTML = '';
     if (elements.emptyResults) elements.emptyResults.style.display = 'none';
-    
+
     const progressText = elements.progressText;
     const progressFill = elements.progressFill;
-    
+
     if (progressText) progressText.textContent = '0%';
     if (progressFill) progressFill.style.width = '0%';
     if (elements.progressDetail) elements.progressDetail.textContent = 'Preparando PDF...';
-    
+
     let imageCounter = 1;
     let totalRead = 0;
     let totalUnread = 0;
     let totalBlank = 0;
-    
-    // Iniciar timer
+
     if (state.processingTimer) clearInterval(state.processingTimer);
     state.processingTimer = setInterval(updateElapsedTime, 1000);
-    
+
     try {
         for (let i = 0; i < pages.length; i++) {
             const pageNumber = pages[i];
@@ -289,35 +277,37 @@ async function processSelectedPages(pages) {
             if (elements.progressDetail) {
                 elements.progressDetail.textContent = `Página ${i + 1} de ${pages.length}`;
             }
-            
+
             try {
                 const page = await state.pdfDoc.getPage(pageNumber);
-                const codesFromText = await extractCodesFromPage(page);
                 const viewport = page.getViewport({ scale: PDF_RENDER_SCALE });
                 const canvas = document.createElement('canvas');
-                const context = canvas.getContext('2d');
+                const context = canvas.getContext('2d', { willReadFrequently: true });
                 canvas.height = viewport.height;
                 canvas.width = viewport.width;
-                
+
+                // Fundo branco sólido antes da renderização
+                context.fillStyle = '#FFFFFF';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+
                 debugLog(`Renderizando página ${pageNumber}...`);
                 await page.render({
                     canvasContext: context,
                     viewport: viewport
                 }).promise;
-                
+
                 debugLog(`Extraindo códigos de barras da página ${pageNumber}...`);
-                const barcodes = extractBarcodes(canvas);
+                const barcodes = await extractBarcodesFromPage(page, canvas, viewport);
                 totalBlank += barcodes.blankCount || 0;
                 debugLog(`Encontrados ${barcodes.length} códigos de barras`);
-                debugLog(`Códigos obtidos do texto do PDF: ${codesFromText.length}`);
-                
+
                 for (let j = 0; j < barcodes.length; j++) {
                     const barcode = barcodes[j];
                     const resultItem = createResultItem(barcode);
                     imageContainer.appendChild(resultItem.container);
 
                     try {
-                        let finalText = codesFromText[barcode.gridIndex] || null;
+                        let finalText = barcode.detectedCode || null;
 
                         if (!finalText) {
                             const barcodeText = await readBarcodeFromImage(barcode);
@@ -333,12 +323,12 @@ async function processSelectedPages(pages) {
                         } else {
                             debugLog(`Código ${j + 1} (PDF):`, finalText);
                         }
-                        
+
                         if (finalText) {
                             finalText = applyBasicCorrections(finalText);
                             debugLog(`Código ${j + 1} (Corrigido):`, finalText);
                         }
-                        
+
                         let fileName;
                         if (finalText && isValidCode(finalText)) {
                             fileName = createUniqueFilename(generateSafeFilename(finalText));
@@ -350,29 +340,29 @@ async function processSelectedPages(pages) {
                             markBarcodeUnread(resultItem, 'Código não lido');
                             totalUnread++;
                         }
-                        
+
                         resultItem.downloadButton.style.display = 'inline-flex';
                         resultItem.downloadButton.onclick = function() {
                             downloadImage(barcode.src, fileName);
                         };
-                        
+
                         state.allBarcodes.push({
                             src: barcode.src,
                             name: fileName,
                             text: finalText || `sequencial_${imageCounter}`
                         });
-                        
+
                     } catch (readError) {
                         console.error('Erro na leitura do código:', readError);
                         const fileName = createFallbackFilename(imageCounter);
                         imageCounter++;
-                        
+
                         markBarcodeUnread(resultItem, 'Erro na leitura');
                         resultItem.downloadButton.style.display = 'inline-flex';
                         resultItem.downloadButton.onclick = function() {
                             downloadImage(barcode.src, fileName);
                         };
-                        
+
                         state.allBarcodes.push({
                             src: barcode.src,
                             name: fileName,
@@ -381,34 +371,31 @@ async function processSelectedPages(pages) {
                         totalUnread++;
                     }
                 }
-                
-                // Atualiza progresso
+
                 const progress = ((i + 1) / pages.length) * 100;
                 if (progressText) progressText.textContent = `${Math.round(progress)}%`;
                 if (progressFill) progressFill.style.width = `${progress}%`;
-                
+
             } catch (pageError) {
                 console.error(`Erro ao processar página ${pageNumber}:`, pageError);
             }
         }
-        
-        // Finalizar
+
         if (progressText) progressText.textContent = 'Concluído!';
         if (elements.progressDetail) {
-            const blankInfo = totalBlank > 0 ? `; ${totalBlank} espa\u00e7o${totalBlank > 1 ? 's' : ''} em branco ignorado${totalBlank > 1 ? 's' : ''}` : '';
-            elements.progressDetail.textContent = `${state.allBarcodes.length} c\u00f3digos processados${blankInfo}`;
+            const blankInfo = totalBlank > 0 ? `; ${totalBlank} espaço${totalBlank > 1 ? 's' : ''} em branco ignorado${totalBlank > 1 ? 's' : ''}` : '';
+            elements.progressDetail.textContent = `${state.allBarcodes.length} códigos processados${blankInfo}`;
         }
         if (elements.downloadAllContainer) elements.downloadAllContainer.style.display = state.allBarcodes.length > 0 ? 'block' : 'none';
         if (elements.emptyResults) elements.emptyResults.style.display = state.allBarcodes.length > 0 ? 'none' : 'block';
-        
-        // Atualizar stats
+
         if (elements.processingStats) elements.processingStats.style.display = 'grid';
         if (elements.readCount) elements.readCount.textContent = totalRead;
         if (elements.unreadCount) elements.unreadCount.textContent = totalUnread;
-        
+
         debugLog('Processamento concluído. Total de códigos:', state.allBarcodes.length);
         debugLog(`Lidos: ${totalRead}, Não lidos: ${totalUnread}`);
-        
+
     } catch (error) {
         console.error('Erro no processamento:', error);
         if (progressText) progressText.textContent = 'Erro!';
@@ -426,68 +413,362 @@ function openFilePicker(event) {
 }
 
 // ============================================
-// Leitura rápida de códigos a partir do texto do PDF
+// Extração Dinâmica Baseada nas Âncoras do PDF + Auto-Trim
 // ============================================
-async function extractCodesFromPage(page) {
+async function extractBarcodesFromPage(page, canvas, viewport) {
+    const anchors = await extractBarcodeAnchors(page, viewport);
+
+    // Fallback caso o PDF não tenha camada de texto (ex.: PDF escaneado)
+    if (anchors.length === 0) {
+        debugLog('Nenhuma âncora de texto EVB encontrada. Usando grade de contingência.');
+        return extractBarcodesFallbackGrid(canvas);
+    }
+
+    const pairedHeights = anchors
+        .filter(a => a.items.length >= 2)
+        .map(a => a.bottom - a.top)
+        .filter(h => h > 0);
+
+    const medianLabelHeight = pairedHeights.length > 0
+        ? median(pairedHeights)
+        : canvas.height / (FALLBACK_GRID.rows * 1.35);
+
+    // Ajusta âncoras que tenham apenas 1 texto (expande para cima estimando altura da etiqueta)
+    anchors.forEach(anchor => {
+        if (anchor.items.length === 1) {
+            anchor.top = Math.max(0, anchor.bottom - medianLabelHeight);
+            anchor.centerY = (anchor.top + anchor.bottom) / 2;
+        }
+    });
+
+    // 1. Agrupa em linhas (de cima para baixo)
+    const rowTolerance = Math.max(medianLabelHeight * 0.55, canvas.height * 0.02);
+    const rows = [];
+
+    anchors
+        .slice()
+        .sort((a, b) => a.centerY - b.centerY || a.centerX - b.centerX)
+        .forEach(anchor => {
+            let row = rows.find(r => Math.abs(r.centerY - anchor.centerY) <= rowTolerance);
+            if (!row) {
+                row = { centerY: anchor.centerY, items: [] };
+                rows.push(row);
+            }
+            row.items.push(anchor);
+            row.centerY = row.items.reduce((sum, item) => sum + item.centerY, 0) / row.items.length;
+        });
+
+    rows.sort((a, b) => a.centerY - b.centerY);
+    rows.forEach(row => {
+        row.items.sort((a, b) => a.centerX - b.centerX);
+        row.top = Math.min(...row.items.map(a => a.top));
+        row.bottom = Math.max(...row.items.map(a => a.bottom));
+    });
+
+    // 2. Agrupa em colunas (da esquerda para a direita)
+    const colTolerance = canvas.width * 0.08;
+    const cols = [];
+
+    anchors
+        .slice()
+        .sort((a, b) => a.centerX - b.centerX)
+        .forEach(anchor => {
+            let col = cols.find(c => Math.abs(c.centerX - anchor.centerX) <= colTolerance);
+            if (!col) {
+                col = { centerX: anchor.centerX, items: [] };
+                cols.push(col);
+            }
+            col.items.push(anchor);
+            col.centerX = col.items.reduce((sum, item) => sum + item.centerX, 0) / col.items.length;
+        });
+
+    cols.sort((a, b) => a.centerX - b.centerX);
+    const colCenters = cols.map(c => c.centerX);
+
+    const colSteps = [];
+    for (let i = 1; i < colCenters.length; i++) {
+        colSteps.push(colCenters[i] - colCenters[i - 1]);
+    }
+    const defaultColStep = colSteps.length > 0 ? median(colSteps) : canvas.width / FALLBACK_GRID.cols;
+
+    const rowSteps = [];
+    for (let i = 1; i < rows.length; i++) {
+        rowSteps.push(rows[i].centerY - rows[i - 1].centerY);
+    }
+    const defaultRowStep = rowSteps.length > 0 ? median(rowSteps) : canvas.height / FALLBACK_GRID.rows;
+
+    const outerVerticalMargin = Math.max((defaultRowStep - medianLabelHeight) * 0.5, medianLabelHeight * 0.2);
+    const padX = Math.round(PDF_RENDER_SCALE * CROP_PADDING_PT.x);
+    const padY = Math.round(PDF_RENDER_SCALE * CROP_PADDING_PT.y);
+
+    const barcodes = [];
+    let blankCount = 0;
+
+    // 3. Recorta cada etiqueta dentro da sua janela segura + auto-trim de tinta
+    for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        const topLimit = r > 0
+            ? (rows[r - 1].bottom + row.top) / 2
+            : Math.max(0, row.top - outerVerticalMargin);
+        const bottomLimit = r < rows.length - 1
+            ? (row.bottom + rows[r + 1].top) / 2
+            : Math.min(canvas.height, row.bottom + outerVerticalMargin);
+
+        for (let i = 0; i < row.items.length; i++) {
+            const anchor = row.items[i];
+
+            // Encontra o índice da coluna mais próxima
+            let colIdx = 0;
+            let bestDist = Infinity;
+            for (let c = 0; c < colCenters.length; c++) {
+                const dist = Math.abs(colCenters[c] - anchor.centerX);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    colIdx = c;
+                }
+            }
+
+            const leftLimit = colIdx > 0
+                ? (colCenters[colIdx - 1] + colCenters[colIdx]) / 2
+                : Math.max(0, colCenters[colIdx] - defaultColStep / 2);
+            const rightLimit = colIdx < colCenters.length - 1
+                ? (colCenters[colIdx] + colCenters[colIdx + 1]) / 2
+                : Math.min(canvas.width, colCenters[colIdx] + defaultColStep / 2);
+
+            const searchX = Math.max(0, Math.floor(leftLimit) + 2);
+            const searchY = Math.max(0, Math.floor(topLimit) + 2);
+            const searchW = Math.min(canvas.width - searchX, Math.ceil(rightLimit - leftLimit) - 4);
+            const searchH = Math.min(canvas.height - searchY, Math.ceil(bottomLimit - topLimit) - 4);
+
+            if (searchW <= 10 || searchH <= 10) {
+                blankCount++;
+                continue;
+            }
+
+            const inkBox = findInkBoundingBox(canvas, searchX, searchY, searchW, searchH);
+            if (!inkBox) {
+                blankCount++;
+                continue;
+            }
+
+            const barcodeCanvas = cropWithWhitePadding(canvas, inkBox, padX, padY);
+            const src = barcodeCanvas.toDataURL('image/png');
+            const barcodeImage = new Image();
+            barcodeImage.src = src;
+            barcodeImage.alt = `Código de barras ${anchor.code}`;
+
+            barcodes.push({
+                canvas: barcodeCanvas,
+                image: barcodeImage,
+                src,
+                detectedCode: anchor.code
+            });
+        }
+    }
+
+    barcodes.blankCount = blankCount;
+    return barcodes;
+}
+
+async function extractBarcodeAnchors(page, viewport) {
     const textContent = await page.getTextContent();
-    const viewport = page.getViewport({ scale: 1 });
-    const codesByValue = new Map();
+    const rawBoxes = [];
 
     textContent.items.forEach((item, index) => {
-        const matches = item.str.match(/EVB\s*0*\d+/gi);
-        if (!matches) return;
+        const rawText = (item.str || '').trim();
+        if (!rawText) return;
 
-        matches.forEach(match => {
-            const value = normalizeEVBCode(match);
-            if (!value) return;
+        const match = rawText.match(/EVB\s*0*\d+/i);
+        if (!match) return;
 
-            const current = codesByValue.get(value);
-            const score = match.includes(' ') ? 1 : 2;
-            const next = {
-                value,
-                x: item.transform[4] || 0,
-                y: item.transform[5] || 0,
-                score,
-                index
-            };
+        const code = normalizeEVBCode(match[0]);
+        if (!code) return;
 
-            if (!current || next.score > current.score) {
-                codesByValue.set(value, next);
-            }
+        const tx = item.transform[4] || 0;
+        const ty = item.transform[5] || 0;
+        const fontHeight = Math.hypot(item.transform[2] || 0, item.transform[3] || 0) || item.height || 10;
+        const textWidth = item.width || (rawText.length * fontHeight * 0.55);
+
+        const [vx1, vy1] = viewport.convertToViewportPoint(tx, ty - fontHeight * 0.25);
+        const [vx2, vy2] = viewport.convertToViewportPoint(tx + textWidth, ty + fontHeight * 1.05);
+
+        const left = Math.min(vx1, vx2);
+        const right = Math.max(vx1, vx2);
+        const top = Math.min(vy1, vy2);
+        const bottom = Math.max(vy1, vy2);
+
+        rawBoxes.push({
+            code,
+            left,
+            right,
+            top,
+            bottom,
+            centerX: (left + right) / 2,
+            centerY: (top + bottom) / 2,
+            index
         });
     });
 
-    return sortCodesByGrid([...codesByValue.values()], viewport.height)
-        .slice(0, BARCODE_GRID.total)
-        .map(item => item.value);
+    // Agrupa textos do mesmo código somente se estiverem próximos (evita fundir cópias repetidas na mesma página)
+    const maxPairDistX = viewport.width * 0.16;
+    const maxPairDistY = viewport.height * 0.14;
+    const clusters = [];
+
+    rawBoxes.forEach(box => {
+        const matchCluster = clusters.find(cluster =>
+            cluster.code === box.code &&
+            Math.abs(cluster.centerX - box.centerX) <= maxPairDistX &&
+            Math.abs(cluster.centerY - box.centerY) <= maxPairDistY
+        );
+
+        if (matchCluster) {
+            matchCluster.items.push(box);
+            matchCluster.left = Math.min(matchCluster.left, box.left);
+            matchCluster.right = Math.max(matchCluster.right, box.right);
+            matchCluster.top = Math.min(matchCluster.top, box.top);
+            matchCluster.bottom = Math.max(matchCluster.bottom, box.bottom);
+            matchCluster.centerX = (matchCluster.left + matchCluster.right) / 2;
+            matchCluster.centerY = (matchCluster.top + matchCluster.bottom) / 2;
+        } else {
+            clusters.push({
+                code: box.code,
+                items: [box],
+                left: box.left,
+                right: box.right,
+                top: box.top,
+                bottom: box.bottom,
+                centerX: box.centerX,
+                centerY: box.centerY
+            });
+        }
+    });
+
+    return clusters;
+}
+
+function findInkBoundingBox(canvas, startX, startY, width, height) {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const imageData = context.getImageData(startX, startY, width, height);
+    const { data } = imageData;
+
+    const step = 2;
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    let inkCount = 0;
+
+    for (let y = 0; y < height; y += step) {
+        const rowOffset = y * width;
+        for (let x = 0; x < width; x += step) {
+            const idx = (rowOffset + x) * 4;
+            const a = data[idx + 3];
+            if (a < 20) continue;
+
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+
+            if (r < 235 || g < 235 || b < 235) {
+                inkCount++;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+
+    if (inkCount < 25 || maxX <= minX || maxY <= minY) {
+        return null;
+    }
+
+    // Compensa o passo de amostragem de 2 px
+    const safeMinX = Math.max(0, minX - step);
+    const safeMinY = Math.max(0, minY - step);
+    const safeMaxX = Math.min(width - 1, maxX + step);
+    const safeMaxY = Math.min(height - 1, maxY + step);
+
+    return {
+        x: startX + safeMinX,
+        y: startY + safeMinY,
+        width: safeMaxX - safeMinX + 1,
+        height: safeMaxY - safeMinY + 1
+    };
+}
+
+function cropWithWhitePadding(sourceCanvas, box, padX, padY) {
+    const targetCanvas = document.createElement('canvas');
+    targetCanvas.width = box.width + padX * 2;
+    targetCanvas.height = box.height + padY * 2;
+
+    const ctx = targetCanvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+    ctx.drawImage(
+        sourceCanvas,
+        box.x, box.y, box.width, box.height,
+        padX, padY, box.width, box.height
+    );
+
+    return targetCanvas;
+}
+
+// Contingência para PDFs sem texto pesquisável
+function extractBarcodesFallbackGrid(canvas) {
+    const barcodes = [];
+    const cellW = canvas.width / FALLBACK_GRID.cols;
+    const cellH = canvas.height / FALLBACK_GRID.rows;
+    const padX = Math.round(PDF_RENDER_SCALE * CROP_PADDING_PT.x);
+    const padY = Math.round(PDF_RENDER_SCALE * CROP_PADDING_PT.y);
+    let blankCount = 0;
+
+    for (let row = 0; row < FALLBACK_GRID.rows; row++) {
+        for (let col = 0; col < FALLBACK_GRID.cols; col++) {
+            const x = Math.floor(col * cellW);
+            const y = Math.floor(row * cellH);
+            const w = Math.floor(cellW);
+            const h = Math.floor(cellH);
+
+            const inkBox = findInkBoundingBox(canvas, x, y, w, h);
+            if (!inkBox) {
+                blankCount++;
+                continue;
+            }
+
+            const barcodeCanvas = cropWithWhitePadding(canvas, inkBox, padX, padY);
+            const src = barcodeCanvas.toDataURL('image/png');
+            const barcodeImage = new Image();
+            barcodeImage.src = src;
+            barcodeImage.alt = `Código de barras ${barcodes.length + 1}`;
+
+            barcodes.push({
+                canvas: barcodeCanvas,
+                image: barcodeImage,
+                src,
+                detectedCode: null
+            });
+        }
+    }
+
+    barcodes.blankCount = blankCount;
+    return barcodes;
+}
+
+function median(values) {
+    if (!values.length) return 0;
+    const sorted = values.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 !== 0
+        ? sorted[mid]
+        : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function normalizeEVBCode(text) {
     const match = String(text).toUpperCase().replace(/\s+/g, '').match(/^EVB0*(\d+)$/);
     if (!match) return null;
     return `EVB${match[1].padStart(6, '0')}`;
-}
-
-function sortCodesByGrid(items, pageHeight) {
-    if (items.length === 0) return [];
-
-    const rowTolerance = pageHeight / (BARCODE_GRID.rows * 2);
-    const rows = [];
-
-    items
-        .sort((a, b) => b.y - a.y || a.x - b.x || a.index - b.index)
-        .forEach(item => {
-            let row = rows.find(group => Math.abs(group.y - item.y) <= rowTolerance);
-            if (!row) {
-                row = { y: item.y, items: [] };
-                rows.push(row);
-            }
-            row.items.push(item);
-        });
-
-    return rows
-        .sort((a, b) => b.y - a.y)
-        .flatMap(row => row.items.sort((a, b) => a.x - b.x || a.index - b.index));
 }
 
 function createResultItem(barcode) {
@@ -532,118 +813,7 @@ function markBarcodeUnread(resultItem, message) {
 }
 
 // ============================================
-// Extração de Códigos de Barras (ORIGINAL)
-// ============================================
-function extractBarcodes(canvas) {
-    const barcodes = [];
-    const pageWidth = canvas.width;
-    const pageHeight = canvas.height;
-    let blankCount = 0;
-    
-    const barcodeWidth = (pageWidth / BARCODE_GRID.cols) * 0.8;
-    const barcodeHeight = (pageHeight / BARCODE_GRID.rows) * 0.8;
-    
-    const offsets = [
-        [
-            { offsetX: 240, offsetY: 210 }, { offsetX: 240, offsetY: 200 }, { offsetX: 240, offsetY: 190 },
-            { offsetX: 240, offsetY: 180 }, { offsetX: 240, offsetY: 170 }, { offsetX: 240, offsetY: 160 },
-            { offsetX: 240, offsetY: 150 }, { offsetX: 240, offsetY: 140 }, { offsetX: 240, offsetY: 130 },
-            { offsetX: 240, offsetY: 120 }, { offsetX: 240, offsetY: 110 }
-        ],
-        [
-            { offsetX: 140, offsetY: 215 }, { offsetX: 140, offsetY: 205 }, { offsetX: 140, offsetY: 195 },
-            { offsetX: 140, offsetY: 185 }, { offsetX: 140, offsetY: 175 }, { offsetX: 140, offsetY: 165 },
-            { offsetX: 140, offsetY: 155 }, { offsetX: 140, offsetY: 145 }, { offsetX: 140, offsetY: 135 },
-            { offsetX: 140, offsetY: 125 }, { offsetX: 140, offsetY: 115 }
-        ],
-        [
-            { offsetX: 30, offsetY: 205 }, { offsetX: 30, offsetY: 195 }, { offsetX: 30, offsetY: 185 },
-            { offsetX: 30, offsetY: 175 }, { offsetX: 30, offsetY: 165 }, { offsetX: 30, offsetY: 155 },
-            { offsetX: 30, offsetY: 145 }, { offsetX: 30, offsetY: 135 }, { offsetX: 30, offsetY: 125 },
-            { offsetX: 30, offsetY: 115 }, { offsetX: 30, offsetY: 105 }
-        ],
-        [
-            { offsetX: -80, offsetY: 210 }, { offsetX: -80, offsetY: 200 }, { offsetX: -80, offsetY: 190 },
-            { offsetX: -80, offsetY: 180 }, { offsetX: -80, offsetY: 170 }, { offsetX: -80, offsetY: 160 },
-            { offsetX: -80, offsetY: 150 }, { offsetX: -80, offsetY: 140 }, { offsetX: -80, offsetY: 130 },
-            { offsetX: -80, offsetY: 120 }, { offsetX: -80, offsetY: 110 }
-        ]
-    ];
-    
-    for (let row = 0; row < BARCODE_GRID.rows; row++) {
-        for (let col = 0; col < BARCODE_GRID.cols; col++) {
-            const { offsetX, offsetY } = offsets[col][row];
-            const x = col * (pageWidth / BARCODE_GRID.cols) + offsetX;
-            const y = row * (pageHeight / BARCODE_GRID.rows) + offsetY;
-            
-            const barcodeCanvas = document.createElement('canvas');
-            barcodeCanvas.width = barcodeWidth;
-            barcodeCanvas.height = barcodeHeight;
-            const barcodeContext = barcodeCanvas.getContext('2d');
-            
-            barcodeContext.drawImage(
-                canvas,
-                x, y, barcodeWidth, barcodeHeight,
-                0, 0, barcodeWidth, barcodeHeight
-            );
-
-            if (isMostlyBlankCanvas(barcodeCanvas)) {
-                blankCount++;
-                continue;
-            }
-            
-            const src = barcodeCanvas.toDataURL('image/png');
-            const barcodeImage = new Image();
-            barcodeImage.src = src;
-            barcodeImage.alt = `Código de barras ${barcodes.length + 1}`;
-
-            barcodes.push({
-                canvas: barcodeCanvas,
-                image: barcodeImage,
-                src,
-                gridIndex: row * BARCODE_GRID.cols + col
-            });
-        }
-    }
-    
-    barcodes.blankCount = blankCount;
-    return barcodes;
-}
-
-function isMostlyBlankCanvas(canvas) {
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-    const { data, width, height } = imageData;
-    const step = 4;
-    let sampled = 0;
-    let inkPixels = 0;
-    let darkPixels = 0;
-
-    for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-            const index = (y * width + x) * 4;
-            const r = data[index];
-            const g = data[index + 1];
-            const b = data[index + 2];
-            const a = data[index + 3];
-            if (a < 10) continue;
-
-            sampled++;
-            const average = (r + g + b) / 3;
-            if (r < 245 || g < 245 || b < 245) inkPixels++;
-            if (average < 210) darkPixels++;
-        }
-    }
-
-    if (sampled === 0) return true;
-
-    const inkRatio = inkPixels / sampled;
-    const darkRatio = darkPixels / sampled;
-    return inkRatio < 0.004 && darkRatio < 0.0015;
-}
-
-// ============================================
-// Leitura Quagga (ORIGINAL)
+// Leitura Quagga (Fallback)
 // ============================================
 async function readBarcodeFromImage(image) {
     const Quagga = await ensureQuagga();
@@ -653,7 +823,7 @@ async function readBarcodeFromImage(image) {
             debugLog('Timeout na leitura do código de barras');
             resolve(null);
         }, 1200);
-        
+
         try {
             Quagga.decodeSingle({
                 decoder: {
@@ -682,7 +852,7 @@ async function readBarcodeFromImage(image) {
 }
 
 // ============================================
-// OCR Tesseract (fallback reutilizável)
+// OCR Tesseract (Fallback Reutilizável)
 // ============================================
 async function getOCRWorker() {
     if (state.ocrWorker) return state.ocrWorker;
@@ -734,19 +904,19 @@ async function terminateOCRWorker() {
 }
 
 // ============================================
-// Limpeza OCR (ORIGINAL)
+// Limpeza e Correções
 // ============================================
 function cleanOCRText(text) {
     if (!text) return null;
-    
+
     let cleaned = text.replace(/\s+/g, ' ').trim();
-    
+
     const evbPatterns = [
         /EVB\s*\d+/i,
         /EVB\d+/i,
-        /[Ee]VB\s*\d+/i,
+        /[Ee]VB\s*\d+/i
     ];
-    
+
     for (const pattern of evbPatterns) {
         const match = cleaned.match(pattern);
         if (match) {
@@ -756,83 +926,72 @@ function cleanOCRText(text) {
             return result.toUpperCase();
         }
     }
-    
+
     const generalPatterns = [
         /[A-Z]{3}\s*\d+/i,
         /\b[A-Z0-9]{6,10}\b/i,
-        /[A-Z]{2,3}\d{4,7}/i,
+        /[A-Z]{2,3}\d{4,7}/i
     ];
-    
+
     for (const pattern of generalPatterns) {
         const matches = cleaned.match(pattern);
         if (matches) {
-            let result = matches[0];
-            result = result.replace(/\s/g, '');
-            
-            if (!result.startsWith('EVB') && result.length >= 6) {
-                if (/^[A-Z]{2,3}\d+$/.test(result)) {
-                    return result.toUpperCase();
-                }
-            }
+            let result = matches[0].replace(/\s/g, '');
             return result.toUpperCase();
         }
     }
-    
+
     const finalResult = cleaned.replace(/\s/g, '').substring(0, 20);
     return finalResult || null;
 }
 
-// ============================================
-// Correções (ORIGINAL)
-// ============================================
 function applyBasicCorrections(text) {
     if (!text) return null;
-    
+
     let corrected = text.toUpperCase().replace(/\s+/g, '');
-    
+
     const rejectedPatterns = [
         'IIIIIIM', 'IIIIIII', 'IIIIII', 'IIIII', 'IIII', 'III',
         'EVB00', 'EVB0', 'EVB'
     ];
-    
+
     if (rejectedPatterns.includes(corrected)) {
         return null;
     }
-    
-    // CORREÇÃO: Remover letras entre EVB e números
+
     if (corrected.startsWith('EVB') && corrected.length > 3) {
         const afterEVB = corrected.substring(3);
         let numbersStartIndex = 0;
-        
+
         for (let i = 0; i < afterEVB.length; i++) {
             if (!isNaN(afterEVB[i]) && afterEVB[i] !== ' ') {
                 numbersStartIndex = i;
                 break;
             }
         }
-        
+
         if (numbersStartIndex > 0) {
             const numbers = afterEVB.substring(numbersStartIndex);
             corrected = 'EVB' + numbers;
         }
     }
-    
+
     const evbWithLettersPattern = /^EVB([A-Z]+)(\d+)$/;
     const match = corrected.match(evbWithLettersPattern);
     if (match) {
         corrected = 'EVB' + match[2];
     }
-    
+
     if (corrected.startsWith('EVB') && corrected.length > 3) {
         const prefix = corrected.substring(0, 3);
         const numbers = corrected.substring(3).replace(/O/g, '0');
         corrected = prefix + numbers;
     }
-    
+
     if (corrected.startsWith('VB') && corrected.length >= 6) {
         corrected = 'E' + corrected;
     }
-    
+
     if (corrected.startsWith('EVB') && corrected.length >= 9) {
         const numbersPart = corrected.substring(3);
         if (/[A-Z]/.test(numbersPart)) {
@@ -845,37 +1004,37 @@ function applyBasicCorrections(text) {
 
     const normalized = normalizeEVBCode(corrected);
     if (normalized) return normalized;
-    
+
     return corrected;
 }
 
 function isValidCode(code) {
     if (!code || code.length < 6) return false;
-    
+
     const invalidPatterns = [
         /^IIIIIIM/i,
         /^EVB00$/,
         /^[A-Z]*$/,
-        /^\d*$/,
+        /^\d*$/
     ];
-    
+
     for (const pattern of invalidPatterns) {
         if (pattern.test(code)) return false;
     }
-    
+
     if (code.startsWith('EVB') && code.length > 3) return true;
     if (code.length >= 6 && code.length <= 20) return true;
-    
+
     return false;
 }
 
 function generateSafeFilename(barcodeText) {
     if (!barcodeText) return null;
-    
+
     const safeName = barcodeText
         .replace(/[^a-zA-Z0-9_-]/g, '_')
         .substring(0, 100);
-    
+
     return safeName + '.png';
 }
 
@@ -920,27 +1079,27 @@ function handleDownloadAll() {
         alert('Nenhum código de barras para baixar.');
         return;
     }
-    
+
     const zip = new JSZip();
-    const folder = zip.folder("codigos_de_barras");
-    
+    const folder = zip.folder('codigos_de_barras');
+
     const totalBarcodes = state.allBarcodes.length;
     const readBarcodes = state.allBarcodes.filter(b => b.text && !b.text.startsWith('sequencial_') && !b.text.startsWith('erro_')).length;
-    
+
     state.allBarcodes.forEach((barcode) => {
         const base64Data = barcode.src.split(',')[1];
         folder.file(barcode.name, base64Data, { base64: true });
     });
-    
-    zip.generateAsync({ type: "blob" }).then(function(content) {
+
+    zip.generateAsync({ type: 'blob' }).then(function(content) {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(content);
         link.download = `codigos_de_barras_${readBarcodes}_lidos_de_${totalBarcodes}.zip`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        
-        alert(`Download concluído!\nCódigos lidos: ${readBarcodes}/${totalBarcodes} (${Math.round((readBarcodes/totalBarcodes)*100)}%)`);
+
+        alert(`Download concluído!\nCódigos lidos: ${readBarcodes}/${totalBarcodes} (${Math.round((readBarcodes / totalBarcodes) * 100)}%)`);
     });
 }
 
