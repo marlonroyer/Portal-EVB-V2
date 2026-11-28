@@ -82,7 +82,13 @@ const uiText = {
         galleryTitle: "Fotos do herbário",
         previousPhoto: "Foto anterior",
         nextPhoto: "Próxima foto",
-        footerCredit: "Desenvolvido por Marlon Royer de Morais"
+        footerCredit: "Desenvolvido por Marlon Royer de Morais",
+        toolsMenuEyebrow: "Suíte digital EVB",
+        toolsMenuTitle: "Ferramentas do Portal",
+        viewAllTools: "Ver catálogo completo",
+        groupLabels: "Etiquetas e Códigos",
+        groupCuration: "Curadoria e Taxonomia",
+        groupGeoExchange: "Mapas, Análises e Intercâmbio"
     },
     en: {
         ready: "Ready",
@@ -147,7 +153,13 @@ const uiText = {
         galleryTitle: "Herbarium photos",
         previousPhoto: "Previous photo",
         nextPhoto: "Next photo",
-        footerCredit: "Developed by Marlon Royer de Morais"
+        footerCredit: "Developed by Marlon Royer de Morais",
+        toolsMenuEyebrow: "EVB digital suite",
+        toolsMenuTitle: "Portal Tools",
+        viewAllTools: "View full catalog",
+        groupLabels: "Labels & Barcodes",
+        groupCuration: "Curation & Taxonomy",
+        groupGeoExchange: "Maps, Analytics & Exchange"
     },
     es: {
         ready: "Listo",
@@ -212,7 +224,13 @@ const uiText = {
         galleryTitle: "Fotos del herbário",
         previousPhoto: "Foto anterior",
         nextPhoto: "Siguiente foto",
-        footerCredit: "Desarrollado por Marlon Royer de Morais"
+        footerCredit: "Desarrollado por Marlon Royer de Morais",
+        toolsMenuEyebrow: "Suite digital EVB",
+        toolsMenuTitle: "Herramientas del Portal",
+        viewAllTools: "Ver catálogo completo",
+        groupLabels: "Etiquetas y Códigos",
+        groupCuration: "Curaduría y Taxonomía",
+        groupGeoExchange: "Mapas, Análisis e Intercambio"
     }
 };
 let currentLanguage = getInitialLanguage();
@@ -223,6 +241,14 @@ let toolHelpData = {};
 const elements = {
     infoNavList: document.getElementById("infoNavList"),
     navList: document.getElementById("toolNavList"),
+    toolsMegaMenu: document.getElementById("toolsMegaMenu"),
+    toolsMenuToggle: document.getElementById("toolsMenuToggle"),
+    toolsMenuLabel: document.getElementById("toolsMenuLabel"),
+    toolsMenuCount: document.getElementById("toolsMenuCount"),
+    toolsMegaPanel: document.getElementById("toolsMegaPanel"),
+    toolsMegaEyebrow: document.getElementById("toolsMegaEyebrow"),
+    toolsMegaTitle: document.getElementById("toolsMegaTitle"),
+    toolsMegaAllBtn: document.getElementById("toolsMegaAllBtn"),
     toolCards: document.getElementById("toolCards"),
     toolHelpPanel: document.getElementById("toolHelpPanel"),
     homeView: document.getElementById("homeView"),
@@ -255,6 +281,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderLanguageSwitcher();
     renderStaticText();
     renderInfoTabs();
+    setupToolsMegaMenu();
     renderNavigation();
     renderToolCards();
     elements.currentYear.textContent = new Date().getFullYear();
@@ -366,6 +393,10 @@ function renderStaticText() {
     if (elements.homeSummary) elements.homeSummary.textContent = t("homeSummary");
     if (elements.mobileToolNotice) elements.mobileToolNotice.textContent = t("mobileToolNotice");
     if (elements.footerCredit) elements.footerCredit.textContent = t("footerCredit");
+    if (elements.toolsMenuLabel) elements.toolsMenuLabel.textContent = t("tools");
+    if (elements.toolsMegaEyebrow) elements.toolsMegaEyebrow.textContent = t("toolsMenuEyebrow");
+    if (elements.toolsMegaTitle) elements.toolsMegaTitle.textContent = t("toolsMenuTitle");
+    if (elements.toolsMegaAllBtn) elements.toolsMegaAllBtn.textContent = `${t("viewAllTools")} →`;
     elements.openToolButton.title = t("openToolNewTab");
     elements.openToolButton.setAttribute("aria-label", t("openToolNewTab"));
 }
@@ -424,21 +455,114 @@ function renderInfoTabs() {
     elements.infoNavList.appendChild(fragment);
 }
 
+function setupToolsMegaMenu() {
+    if (!elements.toolsMenuToggle || !elements.toolsMegaPanel) return;
+
+    elements.toolsMenuToggle.addEventListener("click", event => {
+        event.stopPropagation();
+        const isOpen = elements.toolsMenuToggle.getAttribute("aria-expanded") === "true";
+        setToolsMegaMenuOpen(!isOpen);
+    });
+
+    if (elements.toolsMegaAllBtn) {
+        elements.toolsMegaAllBtn.addEventListener("click", () => {
+            setToolsMegaMenuOpen(false);
+            navigateTo("home");
+        });
+    }
+
+    document.addEventListener("click", event => {
+        if (!elements.toolsMegaMenu || elements.toolsMegaPanel.hidden) return;
+        if (!elements.toolsMegaMenu.contains(event.target)) {
+            setToolsMegaMenuOpen(false);
+        }
+    });
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !elements.toolsMegaPanel.hidden) {
+            setToolsMegaMenuOpen(false);
+            elements.toolsMenuToggle.focus();
+        }
+    });
+}
+
+function setToolsMegaMenuOpen(open) {
+    if (!elements.toolsMenuToggle || !elements.toolsMegaPanel) return;
+    elements.toolsMenuToggle.setAttribute("aria-expanded", String(open));
+    elements.toolsMegaMenu?.classList.toggle("is-open", open);
+    elements.toolsMegaPanel.hidden = !open;
+}
+
+function getToolMegaGroup(tool) {
+    const fingerprint = normalizeText(`${tool.id || ""} ${tool.name || ""} ${tool.path || ""} ${tool.category || ""}`);
+
+    if (/(extract|label|etiqueta|codigo|barcode)/.test(fingerprint)) {
+        return "labels";
+    }
+    if (/(datacheck|analise|taxoenrich|revisao|curadoria|taxonom)/.test(fingerprint)) {
+        return "curation";
+    }
+    return "geoExchange";
+}
+
 function renderNavigation() {
+    if (!elements.navList) return;
     elements.navList.innerHTML = "";
+    if (elements.toolsMenuCount) {
+        elements.toolsMenuCount.textContent = String(tools.length);
+    }
+
+    const groupOrder = [
+        { key: "labels", label: t("groupLabels") },
+        { key: "curation", label: t("groupCuration") },
+        { key: "geoExchange", label: t("groupGeoExchange") }
+    ];
+
+    const grouped = new Map(groupOrder.map(group => [group.key, []]));
+    tools.forEach(tool => {
+        const groupKey = getToolMegaGroup(tool);
+        grouped.get(groupKey).push(tool);
+    });
+
     const fragment = document.createDocumentFragment();
 
-    tools.forEach(tool => {
-        const link = document.createElement("a");
-        link.className = "nav-button";
-        link.href = withVersion(tool.path);
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.dataset.target = tool.id;
-        link.title = t("openToolNewTab");
-        link.setAttribute("aria-label", `${t("openToolNewTab")}: ${tool.name}`);
-        link.innerHTML = `<strong>${tool.name}</strong><small>${tool.category}</small>`;
-        fragment.appendChild(link);
+    groupOrder.forEach(group => {
+        const groupTools = grouped.get(group.key) || [];
+        if (groupTools.length === 0) return;
+
+        const column = document.createElement("section");
+        column.className = "tools-mega-column";
+
+        const heading = document.createElement("h3");
+        heading.className = "tools-mega-column-title";
+        heading.textContent = group.label;
+        column.appendChild(heading);
+
+        const list = document.createElement("div");
+        list.className = "tools-mega-list";
+
+        groupTools.forEach(tool => {
+            const link = document.createElement("a");
+            link.className = "nav-button tools-mega-item";
+            link.href = withVersion(tool.path);
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.dataset.target = tool.id;
+            link.title = t("openToolNewTab");
+            link.setAttribute("aria-label", `${t("openToolNewTab")}: ${tool.name}`);
+            link.innerHTML = `
+                <span class="tools-mega-item-top">
+                    <strong>${escapeHTML(tool.name)}</strong>
+                    <span class="tools-mega-arrow" aria-hidden="true">↗</span>
+                </span>
+                <small>${escapeHTML(tool.description || tool.category || "")}</small>
+            `;
+            link.addEventListener("click", () => setToolsMegaMenuOpen(false));
+            list.appendChild(link);
+        });
+
+        column.appendChild(list);
+        fragment.appendChild(column);
     });
 
     elements.navList.appendChild(fragment);
