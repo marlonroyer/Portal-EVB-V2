@@ -11,11 +11,11 @@
     <link rel="icon" type="image/png" href="img/LogoEVB.png">
     <link rel="stylesheet" href="assets/css/base.css?v=20260702g">
     <link rel="stylesheet" href="assets/css/theme.css?v=20260702g">
-    <link rel="stylesheet" href="assets/css/layout.css?v=20260706a">
+    <link rel="stylesheet" href="assets/css/layout.css?v=20261128a">
     <script defer src="data/site-data.js?v=20260702g"></script>
     <script defer src="data/collection-map.js?v=20260702g"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-    <script defer src="js/app.js?v=20260706a"></script>
+    <script defer src="js/app.js?v=20261128a"></script>
 </head>
 <body>
     <div class="app-shell">
@@ -30,11 +30,41 @@
 
             <span class="topbar-divider" aria-hidden="true"></span>
 
-            <nav class="tool-nav" aria-label="Ferramentas digitais">
-                <div id="toolNavList" class="tool-nav-list"></div>
-            </nav>
+            <div class="topbar-actions">
+                <nav class="tool-nav" aria-label="Ferramentas digitais">
+                    <div id="toolsMegaMenu" class="tools-menu">
+                        <button
+                            id="toolsMenuToggle"
+                            class="tools-menu-trigger"
+                            type="button"
+                            aria-expanded="false"
+                            aria-controls="toolsMegaPanel"
+                            aria-haspopup="true">
+                            <span class="tools-menu-icon" aria-hidden="true">
+                                <span></span><span></span><span></span><span></span>
+                            </span>
+                            <span id="toolsMenuLabel" class="tools-menu-label">Ferramentas</span>
+                            <span id="toolsMenuCount" class="tools-menu-count" aria-hidden="true"></span>
+                            <span class="tools-menu-caret" aria-hidden="true">▾</span>
+                        </button>
 
-            <div id="languageSwitcher" class="language-switcher" aria-label="Selecionar idioma"></div>
+                        <div id="toolsMegaPanel" class="tools-mega-panel" hidden>
+                            <div class="tools-mega-header">
+                                <div>
+                                    <p id="toolsMegaEyebrow" class="tools-mega-eyebrow">Suíte digital EVB</p>
+                                    <h2 id="toolsMegaTitle">Ferramentas do Portal</h2>
+                                </div>
+                                <button id="toolsMegaAllBtn" class="tools-mega-all-btn" type="button">
+                                    Ver catálogo completo →
+                                </button>
+                            </div>
+                            <div id="toolNavList" class="tools-mega-grid"></div>
+                        </div>
+                    </div>
+                </nav>
+
+                <div id="languageSwitcher" class="language-switcher" aria-label="Selecionar idioma"></div>
+            </div>
         </header>
 
         <div class="page-layout">
