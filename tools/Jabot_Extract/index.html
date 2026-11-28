@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     <!-- CSS Principal -->
-    <link rel="stylesheet" href="styles.css?v=20260528e">
+    <link rel="stylesheet" href="styles.css?v=20261128a">
     <link rel="stylesheet" href="../shared/tool-standard.css?v=20260530h">
 </head>
 <body>
@@ -75,6 +75,18 @@
                         </label>
                         <input type="text" id="prefixInput" value="EVB" placeholder="Ex: EVB" class="form-control">
                         <small>Usado quando o código não pode ser lido</small>
+                    </div>
+
+                    <div class="config-item">
+                        <label for="cropMode">
+                            <i class="fas fa-crop-alt"></i> Modo de Recorte
+                        </label>
+                        <select id="cropMode" name="cropMode" class="form-control">
+                            <option value="full">Completo (texto superior + barras + código inferior)</option>
+                            <option value="no-top-text">Sem texto superior (barras + código inferior)</option>
+                            <option value="barcode-only">Somente código de barras (apenas barras)</option>
+                        </select>
+                        <small>Bordas cinzas da grade são removidas automaticamente</small>
                     </div>
                 </div>
             </div>
@@ -198,6 +210,6 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     
     <!-- Script Principal -->
-    <script defer src="scripts.js?v=20260613a"></script>
+    <script defer src="scripts.js?v=20261128a"></script>
 </body>
 </html>
