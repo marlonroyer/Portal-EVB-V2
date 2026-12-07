@@ -88,7 +88,13 @@ const uiText = {
         viewAllTools: "Ver catálogo completo",
         groupLabels: "Etiquetas e Códigos",
         groupCuration: "Curadoria e Taxonomia",
-        groupGeoExchange: "Mapas, Análises e Intercâmbio"
+        groupGeoExchange: "Mapas, Análises e Intercâmbio",
+        tombTotalEntered: "Total inserido",
+        tombUniqueSorted: "Únicos ordenados",
+        tombDuplicatesFound: "Repetidos removidos",
+        tombDistinctDuplicates: "Tombos com repetição",
+        tombNoDuplicates: "Nenhum número repetido encontrado na entrada.",
+        tombDuplicatesListTitle: "Números repetidos destacados em vermelho na entrada:"
     },
     en: {
         ready: "Ready",
@@ -159,7 +165,13 @@ const uiText = {
         viewAllTools: "View full catalog",
         groupLabels: "Labels & Barcodes",
         groupCuration: "Curation & Taxonomy",
-        groupGeoExchange: "Maps, Analytics & Exchange"
+        groupGeoExchange: "Maps, Analytics & Exchange",
+        tombTotalEntered: "Total entered",
+        tombUniqueSorted: "Unique sorted",
+        tombDuplicatesFound: "Duplicates removed",
+        tombDistinctDuplicates: "Repeated numbers",
+        tombNoDuplicates: "No repeated numbers found in the input.",
+        tombDuplicatesListTitle: "Repeated numbers highlighted in red in the input:"
     },
     es: {
         ready: "Listo",
@@ -230,7 +242,13 @@ const uiText = {
         viewAllTools: "Ver catálogo completo",
         groupLabels: "Etiquetas y Códigos",
         groupCuration: "Curaduría y Taxonomía",
-        groupGeoExchange: "Mapas, Análisis e Intercambio"
+        groupGeoExchange: "Mapas, Análisis e Intercambio",
+        tombTotalEntered: "Total ingresado",
+        tombUniqueSorted: "Únicos ordenados",
+        tombDuplicatesFound: "Repetidos eliminados",
+        tombDistinctDuplicates: "Números repetidos",
+        tombNoDuplicates: "No se encontraron números repetidos en la entrada.",
+        tombDuplicatesListTitle: "Números repetidos resaltados en rojo en la entrada:"
     }
 };
 let currentLanguage = getInitialLanguage();
@@ -289,6 +307,7 @@ document.addEventListener("DOMContentLoaded", () => {
     elements.infoPageContainer.addEventListener("click", handleInfoPageClick);
     elements.infoPageContainer.addEventListener("input", handleInfoPageInput);
     elements.infoPageContainer.addEventListener("change", handleInfoPageInput);
+    elements.infoPageContainer.addEventListener("scroll", handleInfoPageScroll, true);
     window.addEventListener("hashchange", routeFromHash);
     routeFromHash();
 });
@@ -1014,13 +1033,142 @@ function buildCollectionContentPairs(space) {
     }));
 }
 
+function ensureTombSorterStyles() {
+    if (document.getElementById("evbTombSorterStyles")) return;
+    const style = document.createElement("style");
+    style.id = "evbTombSorterStyles";
+    style.textContent = `
+        .tomb-sorter-editor {
+            position: relative;
+            width: 100%;
+            border-radius: var(--radius-md, 10px);
+            background: var(--surface, #ffffff);
+        }
+        .tomb-sorter-backdrop {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            border: 1px solid transparent;
+            border-radius: var(--radius-md, 10px);
+            padding: 0.9rem;
+            font: 700 0.96rem/1.55 "Consolas", "Courier New", monospace;
+            color: var(--ink-900, #171614);
+            background: var(--surface, #ffffff);
+            box-sizing: border-box;
+        }
+        .tomb-sorter-editor textarea[data-tomb-input] {
+            position: relative;
+            z-index: 2;
+            display: block;
+            background: transparent !important;
+            color: transparent !important;
+            caret-color: var(--ink-900, #171614);
+            -webkit-text-fill-color: transparent;
+        }
+        .tomb-sorter-editor textarea[data-tomb-input]::placeholder {
+            color: #8c7d70;
+            -webkit-text-fill-color: #8c7d70;
+            opacity: 0.8;
+        }
+        .tomb-sorter-editor textarea[data-tomb-input]::selection {
+            background: rgba(243, 178, 51, 0.35);
+            color: transparent;
+        }
+        .tomb-dup-mark {
+            background: rgba(220, 38, 38, 0.14);
+            color: #c62828;
+            border-radius: 3px;
+            font-weight: 800;
+            padding: 0;
+        }
+        .tomb-sorter-summary {
+            display: grid;
+            gap: 0.65rem;
+            padding: 0.85rem 1rem;
+            border-radius: var(--radius-md, 10px);
+            border: 1px solid var(--border, rgba(23, 22, 20, 0.14));
+            background: var(--surface, #ffffff);
+        }
+        .tomb-sorter-summary.has-duplicates {
+            border-color: rgba(198, 40, 40, 0.35);
+            background: #fff8f8;
+        }
+        .tomb-sorter-metrics {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+        }
+        .tomb-metric-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.38rem;
+            padding: 0.3rem 0.68rem;
+            border-radius: 999px;
+            background: rgba(15, 81, 72, 0.08);
+            color: var(--green-950, #07332f);
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+        .tomb-metric-pill strong {
+            font-size: 0.9rem;
+            font-weight: 900;
+        }
+        .tomb-metric-pill.is-alert {
+            background: rgba(220, 38, 38, 0.12);
+            color: #b71c1c;
+        }
+        .tomb-duplicates-block {
+            display: grid;
+            gap: 0.4rem;
+            padding-top: 0.5rem;
+            border-top: 1px dashed rgba(198, 40, 40, 0.25);
+        }
+        .tomb-duplicates-title {
+            margin: 0;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: #b71c1c;
+        }
+        .tomb-duplicates-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+        .tomb-dup-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.22rem 0.55rem;
+            border-radius: 6px;
+            background: rgba(220, 38, 38, 0.12);
+            border: 1px solid rgba(198, 40, 40, 0.28);
+            color: #b71c1c;
+            font: 800 0.82rem/1.2 "Consolas", "Courier New", monospace;
+        }
+        .tomb-dup-chip small {
+            font-weight: 700;
+            opacity: 0.85;
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 function buildTombSorterHTML(config) {
+    ensureTombSorterStyles();
     return `
         <section class="tomb-sorter-panel" data-tomb-sorter aria-label="${escapeHTML(config.title || "Organizador de tombos")}">
             <div class="tomb-sorter-grid">
                 <label class="tomb-sorter-field">
                     <span>${escapeHTML(config.inputLabel || "Números de entrada")}</span>
-                    <textarea data-tomb-input rows="12" placeholder="${escapeHTML(config.inputHint || "")}"></textarea>
+                    <div class="tomb-sorter-editor">
+                        <div class="tomb-sorter-backdrop" data-tomb-backdrop aria-hidden="true"></div>
+                        <textarea data-tomb-input rows="12" spellcheck="false" placeholder="${escapeHTML(config.inputHint || "")}"></textarea>
+                    </div>
                     <small>${escapeHTML(config.inputHint || "")}</small>
                 </label>
                 <label class="tomb-sorter-field">
@@ -1044,6 +1192,7 @@ function buildTombSorterHTML(config) {
                 </button>
             </div>
             <p class="tomb-sorter-status" data-tomb-status>${escapeHTML(config.emptyStatus || "Cole os números para iniciar.")}</p>
+            <div class="tomb-sorter-summary" data-tomb-summary hidden></div>
         </section>
     `;
 }
@@ -1574,6 +1723,15 @@ function handleInfoPageInput(event) {
     }
 }
 
+function handleInfoPageScroll(event) {
+    if (!event.target || !event.target.matches || !event.target.matches("[data-tomb-input]")) return;
+    const panel = event.target.closest("[data-tomb-sorter]");
+    const backdrop = panel?.querySelector("[data-tomb-backdrop]");
+    if (!backdrop) return;
+    backdrop.scrollTop = event.target.scrollTop;
+    backdrop.scrollLeft = event.target.scrollLeft;
+}
+
 function showCollectionCabinet(cabinetId, options = {}) {
     const panel = elements.infoPageContainer.querySelector("[data-collection-map]");
     if (!panel) return;
@@ -2043,7 +2201,7 @@ function updateCollectionSearchFeedback(panel, rawSearch, directCount, estimated
         const summary = summarizeCollectionEstimates(estimatedMatches);
         const bestType = summary?.bestType || "";
         const methodText = {
-            species: "esp?cie citada explicitamente no conte?do da caixa",
+            species: "espécie citada explicitamente no conteúdo da caixa",
             exact: "gênero citado explicitamente no conteúdo da caixa",
             range: "família confirmada e intervalo alfabético compatível",
             family: "família compatível, sem confirmação exata pelo gênero"
@@ -2837,8 +2995,18 @@ function handleTombSorterAction(action) {
     if (action === "clear") {
         const panel = elements.infoPageContainer.querySelector("[data-tomb-sorter]");
         if (!panel) return;
-        panel.querySelector("[data-tomb-input]").value = "";
-        panel.querySelector("[data-tomb-output]").value = "";
+        const input = panel.querySelector("[data-tomb-input]");
+        const output = panel.querySelector("[data-tomb-output]");
+        const backdrop = panel.querySelector("[data-tomb-backdrop]");
+        const summary = panel.querySelector("[data-tomb-summary]");
+        if (input) input.value = "";
+        if (output) output.value = "";
+        if (backdrop) backdrop.innerHTML = "";
+        if (summary) {
+            summary.hidden = true;
+            summary.innerHTML = "";
+            summary.classList.remove("has-duplicates");
+        }
         setTombSorterStatus(getTombSorterConfig().emptyStatus || "Cole os números para iniciar.");
         return;
     }
@@ -2854,31 +3022,161 @@ function updateTombSorter() {
 
     const input = panel.querySelector("[data-tomb-input]");
     const output = panel.querySelector("[data-tomb-output]");
+    const summary = panel.querySelector("[data-tomb-summary]");
     const config = getTombSorterConfig();
-    const result = parseTombNumbers(input.value);
+    const rawValue = input ? input.value : "";
+    const result = parseTombNumbers(rawValue);
 
-    output.value = result.values.join(", ");
+    if (output) output.value = result.values.join(", ");
+    renderTombInputHighlight(panel, rawValue, result.duplicateCounts);
 
-    if (result.values.length === 0) {
+    if (result.totalCount === 0) {
         setTombSorterStatus(config.emptyStatus || "Cole os números para iniciar.");
+        if (summary) {
+            summary.hidden = true;
+            summary.innerHTML = "";
+            summary.classList.remove("has-duplicates");
+        }
         return;
     }
 
-    const message = (config.readyStatus || "{count} número(s) organizado(s). {duplicates} repetido(s) removido(s).")
+    const baseTemplate = config.readyStatus || "{count} número(s) organizado(s). {duplicates} repetido(s) removido(s).";
+    let statusMessage = baseTemplate
         .replace("{count}", result.values.length)
         .replace("{duplicates}", result.duplicateCount);
-    setTombSorterStatus(message);
+
+    // Garante que o número de repetidos sempre apareça no texto de status mesmo se site-data.js omitir {duplicates}
+    if (!baseTemplate.includes("{duplicates}")) {
+        const dupInfo = result.duplicateCount > 0
+            ? (currentLanguage === "en"
+                ? ` ${result.duplicateCount} repeated number(s) found and removed.`
+                : currentLanguage === "es"
+                    ? ` ${result.duplicateCount} número(s) repetido(s) encontrado(s) y eliminado(s).`
+                    : ` ${result.duplicateCount} repetido(s) encontrado(s) e removido(s).`)
+            : ` ${t("tombNoDuplicates")}`;
+        statusMessage = `${statusMessage}${dupInfo}`;
+    }
+
+    setTombSorterStatus(statusMessage);
+    renderTombSorterSummary(summary, result);
+}
+
+function renderTombInputHighlight(panel, rawValue, duplicateCounts) {
+    const backdrop = panel.querySelector("[data-tomb-backdrop]");
+    const input = panel.querySelector("[data-tomb-input]");
+    if (!backdrop) return;
+
+    if (!rawValue) {
+        backdrop.innerHTML = "";
+        return;
+    }
+
+    const tokenPattern = /\d+/g;
+    let html = "";
+    let lastIndex = 0;
+    let match;
+
+    while ((match = tokenPattern.exec(rawValue)) !== null) {
+        if (match.index > lastIndex) {
+            html += escapeHTML(rawValue.slice(lastIndex, match.index));
+        }
+        const token = match[0];
+        const numericValue = Number(token);
+        if (Number.isFinite(numericValue) && duplicateCounts.has(numericValue)) {
+            html += `<mark class="tomb-dup-mark">${escapeHTML(token)}</mark>`;
+        } else {
+            html += escapeHTML(token);
+        }
+        lastIndex = tokenPattern.lastIndex;
+    }
+
+    if (lastIndex < rawValue.length) {
+        html += escapeHTML(rawValue.slice(lastIndex));
+    }
+
+    if (rawValue.endsWith("\n")) {
+        html += " ";
+    }
+
+    backdrop.innerHTML = html;
+    if (input) {
+        backdrop.scrollTop = input.scrollTop;
+        backdrop.scrollLeft = input.scrollLeft;
+    }
+}
+
+function renderTombSorterSummary(summary, result) {
+    if (!summary) return;
+    const hasDuplicates = result.duplicateCount > 0;
+    summary.hidden = false;
+    summary.classList.toggle("has-duplicates", hasDuplicates);
+
+    const duplicatesListHTML = hasDuplicates
+        ? `
+            <div class="tomb-duplicates-block">
+                <p class="tomb-duplicates-title">${escapeHTML(t("tombDuplicatesListTitle"))}</p>
+                <div class="tomb-duplicates-list">
+                    ${result.duplicates.map(item => `
+                        <span class="tomb-dup-chip">${escapeHTML(item.value)} <small>(${escapeHTML(item.count)}x)</small></span>
+                    `).join("")}
+                </div>
+            </div>
+        `
+        : "";
+
+    summary.innerHTML = `
+        <div class="tomb-sorter-metrics">
+            <span class="tomb-metric-pill">
+                <span>${escapeHTML(t("tombTotalEntered"))}:</span>
+                <strong>${escapeHTML(result.totalCount)}</strong>
+            </span>
+            <span class="tomb-metric-pill">
+                <span>${escapeHTML(t("tombUniqueSorted"))}:</span>
+                <strong>${escapeHTML(result.values.length)}</strong>
+            </span>
+            <span class="tomb-metric-pill${hasDuplicates ? " is-alert" : ""}">
+                <span>${escapeHTML(t("tombDuplicatesFound"))}:</span>
+                <strong>${escapeHTML(result.duplicateCount)}</strong>
+            </span>
+            ${hasDuplicates ? `
+                <span class="tomb-metric-pill is-alert">
+                    <span>${escapeHTML(t("tombDistinctDuplicates"))}:</span>
+                    <strong>${escapeHTML(result.duplicates.length)}</strong>
+                </span>
+            ` : ""}
+        </div>
+        ${duplicatesListHTML}
+    `;
 }
 
 function parseTombNumbers(value) {
     const numbers = (String(value || "").match(/\d+/g) || [])
         .map(item => Number(item))
         .filter(Number.isFinite);
-    const values = [...new Set(numbers)].sort((first, second) => first - second);
+
+    const counts = new Map();
+    numbers.forEach(num => {
+        counts.set(num, (counts.get(num) || 0) + 1);
+    });
+
+    const values = [...counts.keys()].sort((first, second) => first - second);
+    const duplicateCounts = new Map();
+    const duplicates = [];
+
+    values.forEach(num => {
+        const count = counts.get(num) || 0;
+        if (count > 1) {
+            duplicateCounts.set(num, count);
+            duplicates.push({ value: num, count, extra: count - 1 });
+        }
+    });
 
     return {
+        totalCount: numbers.length,
         values,
-        duplicateCount: Math.max(0, numbers.length - values.length)
+        duplicateCount: Math.max(0, numbers.length - values.length),
+        duplicateCounts,
+        duplicates
     };
 }
 
@@ -2901,13 +3199,13 @@ async function copyTombSorterOutput() {
 
     try {
         await navigator.clipboard.writeText(output.value);
-        setTombSorterStatus(config.copiedStatus || "Resultado copiado para a ?rea de transferencia.");
+        setTombSorterStatus(config.copiedStatus || "Resultado copiado para a área de transferência.");
     } catch (error) {
         output.focus();
         output.select();
         try {
             document.execCommand("copy");
-            setTombSorterStatus(config.copiedStatus || "Resultado copiado para a ?rea de transferencia.");
+            setTombSorterStatus(config.copiedStatus || "Resultado copiado para a área de transferência.");
         } catch (fallbackError) {
             setTombSorterStatus(config.copyErrorStatus || "Não foi possível copiar automaticamente. Selecione o resultado e copie manualmente.");
         }
