@@ -1,4 +1,4 @@
-const APP_VERSION = "20260702g";
+const APP_VERSION = "20261208a";
 const SESSION_VERSION = Date.now().toString(36);
 const LANGUAGE_STORAGE_KEY = "evbPortalLanguage";
 const EVB_GBIF_DATASET_KEY = "0638cd34-da37-48f0-8dbe-2a2999905bc5";
