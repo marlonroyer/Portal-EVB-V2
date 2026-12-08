@@ -162,6 +162,16 @@ const tools = [
         path: "tools/Conversot_SpecisLink_JABOT/index.html",
         exampleLabel: "Planilha speciesLink",
         exampleUrl: "exemplos/specieslink-exportacao-exemplo.xlsx"
+    },{
+        id: "evb-remessas",
+        name: "EVB Remessas",
+        category: "Remessas e doações",
+        description: "Gera etiquetas de endereçamento e declarações de conteúdo em PDF para o envio de materiais botânicos entre herbários.",
+        accepts: "Preenchimento manual do número da guia gerada no JABOT, dados do destinatário e itens da remessa.",
+        output: "PDF da etiqueta de endereçamento, PDF da declaração de conteúdo (1 ou 2 vias por folha A4) e PDF completo.",
+        status: "Estavel",
+        version: "1.0",
+        path: "tools/EVB_Remessas/index.html"
     }
 ];
 
@@ -260,6 +270,11 @@ const toolLongDescriptions = {
     "evb-taxo-map": `
         <p>A ferramenta <strong>EVB TaxoMap</strong> analisa a composição taxonômica de coleções botânicas e micológicas a partir de uma planilha JABOT.</p>
         <p>Ela reconhece modelos completos ou simplificados, apresenta indicadores e gráficos interativos, permite filtrar os registros e exporta os resultados em Excel ou PDF.</p>
+    `,
+    "evb-remessas": `
+        <p>A ferramenta <strong>EVB Remessas</strong> automatiza a geração da <strong>etiqueta de endereçamento</strong> e da <strong>declaração de conteúdo</strong> utilizadas no envio de materiais botânicos entre herbários.</p>
+        <p>Os dados institucionais do remetente (Herbário Evaldo Buttura - UNILA) já vêm preenchidos automaticamente, bastando informar o número da guia de remessa gerada previamente no <strong>JABOT</strong>, os dados do destinatário (com campo opcional para sigla do herbário) e os itens enviados.</p>
+        <p>A ferramenta funciona 100% localmente no navegador, oferece pré-visualização em tempo real e permite baixar os dois documentos separadamente ou reunidos em um único PDF A4 pronto para impressão e recorte.</p>
     `
 };
 
@@ -487,6 +502,21 @@ const toolHelp = {
                 "Coordenadas ausentes, invalidas ou distribuidas em colunas inesperadas.",
                 "Campos geográficos muito incompletos para montar country, stateProvince, county e locality com segurança.",
                 "Planilhas autorais com nomes de colunas muito idiossincraticos exigindo revisão manual depois da conversão."
+            ]
+        },{
+            toolId: "evb-remessas",
+            expectedInput: "Número da guia de remessa gerada previamente no JABOT, dados completos do destinatário e lista de itens para a declaração de conteúdo.",
+            steps: [
+                "Gere previamente a guia de remessa no sistema JABOT e anote o número.",
+                "Abra o EVB Remessas e informe o número da guia e a data de envio.",
+                "Preencha os dados do destinatário (incluindo a sigla do herbário, se desejar) e confira os dados padrão do remetente.",
+                "Revise os itens da declaração de conteúdo, o peso total (opcional) e a assinatura.",
+                "Confira a pré-visualização e clique para baixar o PDF da etiqueta, da declaração ou o PDF completo."
+            ],
+            commonErrors: [
+                "Esquecer de informar o número da guia de remessa gerada no JABOT.",
+                "Informar CEP com menos de 8 dígitos ou CNPJ incompleto.",
+                "Desmarcar a opção de 2 vias quando desejar imprimir duas declarações na mesma folha A4."
             ]
         }
     ]
