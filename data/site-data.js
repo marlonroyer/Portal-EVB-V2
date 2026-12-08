@@ -162,7 +162,8 @@ const tools = [
         path: "tools/Conversot_SpecisLink_JABOT/index.html",
         exampleLabel: "Planilha speciesLink",
         exampleUrl: "exemplos/specieslink-exportacao-exemplo.xlsx"
-    },{
+    },
+    {
         id: "evb-remessas",
         name: "EVB Remessas",
         category: "Remessas e doações",
