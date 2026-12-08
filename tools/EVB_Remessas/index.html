@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EVB Remessas - Herbário Evaldo Buttura (UNILA)</title>
+  <link rel="stylesheet" href="../shared/tool-standard.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <div class="evb-app">
+    <header class="evb-header">
+      <div class="evb-header-brand">
+        <div class="evb-logo-wrap">
+          <img id="evb-logo-img" src="./LogoEVB.png" alt="Herbário Evaldo Buttura">
+        </div>
+        <div class="evb-header-text">
+          <h1>EVB Remessas</h1>
+          <p>Geração de etiquetas de endereçamento e declarações de conteúdo para envio de materiais botânicos.</p>
+        </div>
+      </div>
+      <div class="evb-header-actions">
+        <button type="button" id="btn-nova-remessa" class="btn btn-outline-light" title="Limpar dados do destinatário e itens para iniciar nova remessa">
+          Nova remessa
+        </button>
+      </div>
+    </header>
+
+    <div class="evb-flow-bar" aria-label="Etapas de preenchimento">
+      <span class="flow-step"><strong>1.</strong> Guia de remessa</span>
+      <span class="flow-sep">-</span>
+      <span class="flow-step"><strong>2.</strong> Destinatário</span>
+      <span class="flow-sep">-</span>
+      <span class="flow-step"><strong>3.</strong> Remetente</span>
+      <span class="flow-sep">-</span>
+      <span class="flow-step"><strong>4.</strong> Itens e declaração</span>
+      <span class="flow-sep">-</span>
+      <span class="flow-step"><strong>5.</strong> Conferir e gerar PDFs</span>
+    </div>
+
+    <div id="validation-banner" class="validation-banner hidden" role="alert" aria-live="polite">
+      <div class="validation-banner-title">Corrija os campos obrigatórios antes de gerar o PDF:</div>
+      <ul id="validation-list"></ul>
+    </div>
+
+    <main class="evb-main-layout">
+      <!-- COLUNA ESQUERDA: FORMULARIO -->
+      <section class="evb-form-column" aria-label="Formulário de dados da remessa">
+        <!-- SECAO 1: IDENTIFICACAO DA REMESSA -->
+        <article class="card">
+          <div class="card-header">
+            <h2>1. Identificação da Remessa</h2>
+            <span class="badge-required">* Campos obrigatórios</span>
+          </div>
+          <div class="card-body">
+            <div class="info-callout">
+              A guia de remessa original deve ser gerada previamente no sistema <strong>JABOT</strong>. Informe abaixo o número gerado para reproduzi-lo na etiqueta e na declaração de conteúdo.
+            </div>
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label for="guia-numero">Número da Guia de Remessa <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="guia-numero"
+                  name="guiaNumero"
+                  placeholder="Ex.: 7/2026 ou EVB-014/2026"
+                  autocomplete="off"
+                  required
+                >
+                <small class="field-hint">Aceita números, letras, barras e hífens.</small>
+              </div>
+              <div class="form-group">
+                <label for="declaracao-data">Data da Declaração / Envio <span class="req">*</span></label>
+                <input
+                  type="date"
+                  id="declaracao-data"
+                  name="declaracaoData"
+                  required
+                >
+                <small class="field-hint">Exibida na declaração e no campo "Enviado em" da etiqueta.</small>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECAO 2: DADOS DO DESTINATARIO -->
+        <article class="card">
+          <div class="card-header">
+            <h2>2. Dados do Destinatário</h2>
+            <button type="button" id="btn-limpar-destinatario" class="btn btn-ghost btn-sm">
+              Limpar destinatário
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="form-grid form-grid-dest-main">
+              <div class="form-group">
+                <label for="dest-nome">Nome da instituição ou destinatário <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="dest-nome"
+                  name="destNome"
+                  placeholder="Ex.: Universidade Federal de Minas Gerais - UFMG"
+                  required
+                >
+              </div>
+              <div class="form-group">
+                <label for="dest-sigla">Sigla/Nome (Herbário) <span class="opt">(opcional)</span></label>
+                <input
+                  type="text"
+                  id="dest-sigla"
+                  name="destSigla"
+                  placeholder="Ex.: BHCB"
+                >
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label for="dest-ac">A/C (aos cuidados de) <span class="opt">(opcional)</span></label>
+                <input
+                  type="text"
+                  id="dest-ac"
+                  name="destAc"
+                  placeholder="Ex.: Prof. Dr. Fulano de Tal"
+                >
+              </div>
+              <div class="form-group">
+                <label for="dest-cnpj">CNPJ <span class="opt">(opcional)</span></label>
+                <input
+                  type="text"
+                  id="dest-cnpj"
+                  name="destCnpj"
+                  placeholder="00.000.000/0000-00"
+                  maxlength="18"
+                  inputmode="numeric"
+                >
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-1">
+              <div class="form-group">
+                <label for="dest-endereco">Endereço (logradouro, número, complemento e bairro) <span class="req">*</span></label>
+                <textarea
+                  id="dest-endereco"
+                  name="destEndereco"
+                  rows="2"
+                  placeholder="Ex.: Alameda Élio Antonio Dalla Vecchia, 838 - Campus CEDETEG, Prédio DEBIO, Vila Carli"
+                  required
+                ></textarea>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+              <div class="form-group">
+                <label for="dest-cidade">Cidade <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="dest-cidade"
+                  name="destCidade"
+                  placeholder="Ex.: Guarapuava"
+                  required
+                >
+              </div>
+              <div class="form-group">
+                <label for="dest-uf">UF <span class="req">*</span></label>
+                <select id="dest-uf" name="destUf" required>
+                  <option value="">Selecione</option>
+                  <option value="AC">AC</option>
+                  <option value="AL">AL</option>
+                  <option value="AP">AP</option>
+                  <option value="AM">AM</option>
+                  <option value="BA">BA</option>
+                  <option value="CE">CE</option>
+                  <option value="DF">DF</option>
+                  <option value="ES">ES</option>
+                  <option value="GO">GO</option>
+                  <option value="MA">MA</option>
+                  <option value="MT">MT</option>
+                  <option value="MS">MS</option>
+                  <option value="MG">MG</option>
+                  <option value="PA">PA</option>
+                  <option value="PB">PB</option>
+                  <option value="PR">PR</option>
+                  <option value="PE">PE</option>
+                  <option value="PI">PI</option>
+                  <option value="RJ">RJ</option>
+                  <option value="RN">RN</option>
+                  <option value="RS">RS</option>
+                  <option value="RO">RO</option>
+                  <option value="RR">RR</option>
+                  <option value="SC">SC</option>
+                  <option value="SP">SP</option>
+                  <option value="SE">SE</option>
+                  <option value="TO">TO</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dest-cep">CEP <span class="req">*</span></label>
+                <input
+                  type="text"
+                  id="dest-cep"
+                  name="destCep"
+                  placeholder="00000-000"
+                  maxlength="9"
+                  inputmode="numeric"
+                  required
+                >
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECAO 3: DADOS DO REMETENTE -->
+        <article class="card">
+          <div class="card-header">
+            <h2>3. Dados do Remetente (EVB)</h2>
+            <button type="button" id="btn-restaurar-remetente" class="btn btn-secondary btn-sm">
+              Restaurar dados padrão do EVB
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label for="rem-nome">Nome <span class="req">*</span></label>
+                <input type="text" id="rem-nome" name="remNome" required>
+              </div>
+              <div class="form-group">
+                <label for="rem-ac">A/C <span class="opt">(opcional)</span></label>
+                <input type="text" id="rem-ac" name="remAc">
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-1">
+              <div class="form-group">
+                <label for="rem-endereco">Endereço <span class="req">*</span></label>
+                <input type="text" id="rem-endereco" name="remEndereco" required>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-3">
+              <div class="form-group">
+                <label for="rem-cidade">Cidade <span class="req">*</span></label>
+                <input type="text" id="rem-cidade" name="remCidade" required>
+              </div>
+              <div class="form-group">
+                <label for="rem-uf">UF <span class="req">*</span></label>
+                <select id="rem-uf" name="remUf" required>
+                  <option value="">Selecione</option>
+                  <option value="AC">AC</option>
+                  <option value="AL">AL</option>
+                  <option value="AP">AP</option>
+                  <option value="AM">AM</option>
+                  <option value="BA">BA</option>
+                  <option value="CE">CE</option>
+                  <option value="DF">DF</option>
+                  <option value="ES">ES</option>
+                  <option value="GO">GO</option>
+                  <option value="MA">MA</option>
+                  <option value="MT">MT</option>
+                  <option value="MS">MS</option>
+                  <option value="MG">MG</option>
+                  <option value="PA">PA</option>
+                  <option value="PB">PB</option>
+                  <option value="PR">PR</option>
+                  <option value="PE">PE</option>
+                  <option value="PI">PI</option>
+                  <option value="RJ">RJ</option>
+                  <option value="RN">RN</option>
+                  <option value="RS">RS</option>
+                  <option value="RO">RO</option>
+                  <option value="RR">RR</option>
+                  <option value="SC">SC</option>
+                  <option value="SP">SP</option>
+                  <option value="SE">SE</option>
+                  <option value="TO">TO</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="rem-pais">País <span class="req">*</span></label>
+                <input type="text" id="rem-pais" name="remPais" required>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid-2">
+              <div class="form-group">
+                <label for="rem-cep">CEP <span class="req">*</span></label>
+                <input type="text" id="rem-cep" name="remCep" maxlength="9" inputmode="numeric" required>
+              </div>
+              <div class="form-group">
+                <label for="rem-cnpj">CNPJ <span class="opt">(opcional)</span></label>
+                <input type="text" id="rem-cnpj" name="remCnpj" maxlength="18" inputmode="numeric">
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- SECAO 4: ITENS DA DECLARACAO DE CONTEUDO -->
+        <article class="card">
+          <div class="card-header">
+            <h2>4. Declaração de Conteúdo - Identificação dos Bens</h2>
+            <button type="button" id="btn-add-item" class="btn btn-primary btn-sm">
+              + Adicionar item
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="table-responsive">
+              <table class="items-table" id="items-table">
+                <thead>
+                  <tr>
+                    <th class="col-item">Item</th>
+                    <th class="col-desc">Conteúdo</th>
+                    <th class="col-qty">Quant.</th>
+                    <th class="col-val">Valor unit. (R$)</th>
+                    <th class="col-total">Total</th>
+                    <th class="col-act">Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="items-tbody">
+                  <!-- Preenchido dinamicamente pelo script.js -->
+                </tbody>
+                <tfoot>
+                  <tr class="items-summary-row">
+                    <td colspan="2" class="text-right"><strong>TOTAIS</strong></td>
+                    <td class="text-center"><strong id="summary-total-qty">1</strong></td>
+                    <td class="text-right text-muted">-</td>
+                    <td class="text-right"><strong id="summary-total-val">R$ 0,00</strong></td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div class="form-grid form-grid-2 mt-16">
+              <div class="form-group">
+                <label for="declaracao-peso">Peso total (kg) <span class="opt">(opcional)</span></label>
+                <input
+                  type="text"
+                  id="declaracao-peso"
+                  name="declaracaoPeso"
+                  placeholder="Ex.: 1,250 (deixe vazio para preencher nos Correios)"
+                  inputmode="decimal"
+                >
+              </div>
+              <div class="form-group">
+                <label for="declaracao-assinatura">Assinatura / Responsável <span class="opt">(opcional)</span></label>
+                <input
+                  type="text"
+                  id="declaracao-assinatura"
+                  name="declaracaoAssinatura"
+                  placeholder="Digite o nome para constar junto à linha de assinatura"
+                  autocomplete="off"
+                >
+              </div>
+            </div>
+
+            <div class="pdf-options-box">
+              <label class="checkbox-label">
+                <input type="checkbox" id="opt-duas-vias" checked>
+                <span>
+                  <strong>Gerar 2 declarações na mesma folha A4 (meia página cada)</strong>
+                  <small>Mantém o formato compacto com bordas e linha pontilhada de corte. Se houver muitos itens que ultrapassem meia folha, expande automaticamente para página inteira.</small>
+                </span>
+              </label>
+            </div>
+          </div>
+        </article>
+
+        <!-- ACOES DE GERACAO -->
+        <article class="card card-actions">
+          <div class="card-header">
+            <h2>5. Gerar Documentos (PDF)</h2>
+          </div>
+          <div class="card-body">
+            <div class="action-buttons-grid">
+              <button type="button" id="btn-pdf-etiqueta" class="btn btn-primary btn-lg">
+                Gerar etiqueta de endereçamento (PDF)
+              </button>
+              <button type="button" id="btn-pdf-declaracao" class="btn btn-teal btn-lg">
+                Gerar declaração de conteúdo (PDF)
+              </button>
+              <button type="button" id="btn-pdf-completo" class="btn btn-gold btn-lg btn-full">
+                Gerar os dois documentos (PDF completo)
+              </button>
+            </div>
+            <p class="privacy-note">
+              Processamento 100% local no navegador. Nenhum dado da remessa ou destinatário é enviado a servidores externos.
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <!-- COLUNA DIREITA: PRE-VISUALIZACAO -->
+      <section class="evb-preview-column" aria-label="Pré-visualização dos documentos">
+        <div class="preview-sticky-wrap">
+          <div class="preview-tabs" role="tablist">
+            <button type="button" class="preview-tab active" data-target="preview-etiqueta-panel" role="tab" aria-selected="true">
+              Pré-visualização: Etiqueta
+            </button>
+            <button type="button" class="preview-tab" data-target="preview-declaracao-panel" role="tab" aria-selected="false">
+              Pré-visualização: Declaração
+            </button>
+          </div>
+
+          <!-- PREVIEW 1: ETIQUETA DE ENDERECAMENTO -->
+          <div id="preview-etiqueta-panel" class="preview-panel active" role="tabpanel">
+            <div class="paper-sheet paper-etiqueta">
+              <div class="etq-outer-box">
+                <div class="etq-top-bar">
+                  <div class="etq-top-left">
+                    <img src="./LogoEVB.png" alt="Herbário Evaldo Buttura" class="etq-logo">
+                    <div class="etq-guia">GUIA DE REMESSA Nº: <span id="prev-etq-guia">-</span></div>
+                  </div>
+                  <div class="etq-top-right">
+                    Enviado em: <span id="prev-etq-data">-</span>
+                  </div>
+                </div>
+
+                <div class="etq-dest-box">
+                  <div class="etq-dest-badge">DESTINATÁRIO</div>
+                  <div class="etq-dest-name" id="prev-etq-dest-nome">Informe o destinatário</div>
+                  <div class="etq-dest-sigla hidden" id="prev-etq-dest-sigla-wrap"><span id="prev-etq-dest-sigla"></span></div>
+                  <div class="etq-dest-line hidden" id="prev-etq-dest-ac-wrap">A/C: <span id="prev-etq-dest-ac"></span></div>
+                  <div class="etq-dest-line hidden" id="prev-etq-dest-cnpj-wrap">CNPJ: <span id="prev-etq-dest-cnpj"></span></div>
+                  <div class="etq-dest-line" id="prev-etq-dest-endereco">-</div>
+                  <div class="etq-dest-line" id="prev-etq-dest-cidade-uf">-</div>
+                  <div class="etq-dest-line">CEP: <span id="prev-etq-dest-cep">-</span></div>
+                </div>
+
+                <div class="etq-rem-box">
+                  <div class="etq-rem-title"><strong>REMETENTE:</strong> <span id="prev-etq-rem-nome"></span></div>
+                  <div class="etq-rem-line hidden" id="prev-etq-rem-ac-wrap">A/C: <span id="prev-etq-rem-ac"></span></div>
+                  <div class="etq-rem-line" id="prev-etq-rem-endereco"></div>
+                  <div class="etq-rem-line" id="prev-etq-rem-cidade-uf-pais"></div>
+                  <div class="etq-rem-line">
+                    CEP: <span id="prev-etq-rem-cep"></span>
+                    <span id="prev-etq-rem-cnpj-wrap"> | CNPJ: <span id="prev-etq-rem-cnpj"></span></span>
+                  </div>
+                </div>
+
+                <div class="etq-warnings-grid">
+                  <div class="etq-warn-box">
+                    <div class="etq-warn-alert">ATENÇÃO</div>
+                    <p>Permuta de amostra de<br>patrimônio genético do Brasil</p>
+                    <p class="etq-warn-strong">MATERIAL BIOLÓGICO SEM VALOR<br>COMERCIAL</p>
+                    <p>Regulamentado pela Lei 13.123/2015<br>http://mma.gov.br/patrimonio-genetico.html</p>
+                  </div>
+                  <div class="etq-warn-box">
+                    <p>Plantas secas para estudos científicos</p>
+                    <p class="etq-warn-strong">SEM VALOR COMERCIAL</p>
+                    <p><strong>Favor manusear com extremo<br>cuidado!</strong></p>
+                    <p>This package contains dried herbarium<br>(plant) specimens for scientific studies.<br><strong>Kindly handle with EXTREME CARE</strong><br>No commercial value</p>
+                    <p class="etq-warn-fr">DES PLANTES DESSÉCHÉES<br>POUR DES ÉTUDES SCIENTIFIQUES</p>
+                  </div>
+                </div>
+
+                <div class="etq-footer" id="prev-etq-gerado">
+                  Documento gerado em: DD/MM/AAAA às HH:MM
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PREVIEW 2: DECLARACAO DE CONTEUDO -->
+          <div id="preview-declaracao-panel" class="preview-panel" role="tabpanel">
+            <div class="paper-sheet paper-declaracao">
+              <div class="decl-outer-box">
+                <div class="decl-header">
+                  <div class="decl-header-logo">
+                    <img src="./LogoEVB.png" alt="Herbário Evaldo Buttura">
+                  </div>
+                  <div class="decl-header-title">DECLARAÇÃO DE CONTEÚDO</div>
+                  <div class="decl-header-guia">Guia Nº: <span id="prev-decl-guia">-</span></div>
+                </div>
+
+                <div class="decl-parties-grid">
+                  <div class="decl-party-col">
+                    <div class="decl-subbar">REMETENTE</div>
+                    <div class="decl-field"><strong>NOME:</strong> <span id="prev-decl-rem-nome"></span></div>
+                    <div class="decl-field hidden" id="prev-decl-rem-ac-wrap"><strong>A/C:</strong> <span id="prev-decl-rem-ac"></span></div>
+                    <div class="decl-field"><strong>ENDEREÇO:</strong> <span id="prev-decl-rem-endereco"></span></div>
+                    <div class="decl-field-split">
+                      <span><strong>CIDADE:</strong> <span id="prev-decl-rem-cidade"></span></span>
+                      <span><strong>UF:</strong> <span id="prev-decl-rem-uf"></span></span>
+                    </div>
+                    <div class="decl-field-split">
+                      <span><strong>CEP:</strong> <span id="prev-decl-rem-cep"></span></span>
+                      <span id="prev-decl-rem-cnpj-wrap"><strong>CNPJ:</strong> <span id="prev-decl-rem-cnpj"></span></span>
+                    </div>
+                  </div>
+                  <div class="decl-party-col">
+                    <div class="decl-subbar">DESTINATÁRIO</div>
+                    <div class="decl-field"><strong>NOME:</strong> <span id="prev-decl-dest-nome">-</span></div>
+                    <div class="decl-field hidden" id="prev-decl-dest-ac-wrap"><strong>A/C:</strong> <span id="prev-decl-dest-ac"></span></div>
+                    <div class="decl-field"><strong>ENDEREÇO:</strong> <span id="prev-decl-dest-endereco">-</span></div>
+                    <div class="decl-field-split">
+                      <span><strong>CIDADE:</strong> <span id="prev-decl-dest-cidade">-</span></span>
+                      <span><strong>UF:</strong> <span id="prev-decl-dest-uf">-</span></span>
+                    </div>
+                    <div class="decl-field-split">
+                      <span><strong>CEP:</strong> <span id="prev-decl-dest-cep">-</span></span>
+                      <span class="hidden" id="prev-decl-dest-cnpj-wrap"><strong>CNPJ:</strong> <span id="prev-decl-dest-cnpj"></span></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="decl-subbar decl-subbar-full">IDENTIFICAÇÃO DOS BENS</div>
+
+                <table class="decl-prev-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 9%;">ITEM</th>
+                      <th style="width: 49%;">CONTEÚDO</th>
+                      <th style="width: 12%;">QUANT.</th>
+                      <th style="width: 15%;">VALOR</th>
+                      <th style="width: 15%;">TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody id="prev-decl-items-tbody"></tbody>
+                  <tfoot>
+                    <tr class="decl-total-row">
+                      <td colspan="2" class="text-right"><strong>TOTAIS</strong></td>
+                      <td class="text-center"><strong id="prev-decl-total-qty">1</strong></td>
+                      <td class="text-center">-</td>
+                      <td class="text-right"><strong id="prev-decl-total-val">R$ 0,00</strong></td>
+                    </tr>
+                    <tr class="decl-peso-row">
+                      <td colspan="2" class="text-right"><strong>PESO TOTAL (kg)</strong></td>
+                      <td colspan="3" class="text-left" id="prev-decl-peso"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+
+                <div class="decl-subbar decl-subbar-full">DECLARAÇÃO</div>
+                <div class="decl-legal-text">
+                  <p>Declaro que não me enquadro no conceito de contribuinte previsto no art. 4º da Lei Complementar nº 87/1996, uma vez que não realizo, com habitualidade ou em volume que caracterize intuito comercial, operações de circulação de mercadoria, ainda que se iniciem no exterior, ou estou dispensado da emissão da nota fiscal por força da legislação tributária vigente, responsabilizando-me, nos termos da lei e a quem de direito, por informações inverídicas.</p>
+                  <p>Declaro ainda que não estou postando conteúdo inflamável, explosivo, causador de combustão espontânea, tóxico, corrosivo, gás ou qualquer outro conteúdo que conste na lista de proibições e restrições, disponível no site dos Correios: https://www.correios.com.br/enviar/proibicoes-e-restricoes/proibicoes-e-restricoes.</p>
+                </div>
+
+                <div class="decl-sign-grid">
+                  <div class="decl-sign-date">
+                    <strong>Data:</strong> <span id="prev-decl-data">DD/MM/AAAA</span>
+                  </div>
+                  <div class="decl-sign-box">
+                    <div class="decl-sign-name" id="prev-decl-assinatura"></div>
+                    <div class="decl-sign-line">Assinatura do Declarante/Remetente</div>
+                  </div>
+                </div>
+
+                <div class="decl-obs-box">
+                  <strong>OBSERVAÇÃO:</strong><br>
+                  Constitui crime contra a ordem tributária suprimir ou reduzir tributo, ou contribuição social e qualquer acessório (Lei 8.137/90 Art. 1º, V).
+                </div>
+              </div>
+
+              <div class="decl-gen-footer" id="prev-decl-gerado">
+                Documento gerado em: DD/MM/AAAA às HH:MM
+              </div>
+              <div class="decl-cut-hint" id="prev-decl-cut-hint">
+                Modo 2 vias ativo: no PDF serão geradas duas declarações idênticas nesta mesma folha A4 com linha pontilhada para recorte.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
