@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
@@ -21,14 +21,14 @@
 <body>
     <!-- Header -->
     <header class="app-header">
-    <div class="header-content">
-        <div class="logo">
-            <i class="fas fa-tags"></i>
-            <h1>EVB <span>Labels</span></h1>
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-tags"></i>
+                <h1>EVB <span>Labels</span></h1>
+            </div>
+            <p class="subtitle">Geração de etiquetas complementares para materiais incorporados ao Herbário Evaldo Buttura</p>
         </div>
-        <p class="subtitle">Geração de etiquetas complementares para materiais incorporados ao Herbário Evaldo Buttura</p>
-    </div>
-</header>
+    </header>
 
     <!-- Container Principal -->
     <main class="main-container">
@@ -48,7 +48,7 @@
                     <div class="step-item">
                         <div class="step-number">2</div>
                         <i class="fas fa-file-excel"></i>
-                        <p>Selecione a planilha de dados (.xls ou .xlsx)</p>
+                        <p>Selecione a planilha de dados (.xls ou .xlsx) ou escolha o modo em branco</p>
                     </div>
                     <div class="step-item">
                         <div class="step-number">3</div>
@@ -84,11 +84,26 @@
                     <label class="model-option">
                         <input type="radio" name="labelModel" value="redeterminacao-simples">
                         <span>
-                            <strong>Redeterminação simples</strong>
-                            <small>Modelo sem código de barras, com mais espaço para nome aceito, família, coleta e determinação.</small>
+                            <strong>Redeterminação (planilha)</strong>
+                            <small>Modelo padronizado EVB preenchido com os dados da planilha, sem código de barras.</small>
+                        </span>
+                    </label>
+                    <label class="model-option">
+                        <input type="radio" name="labelModel" value="redeterminacao-branco">
+                        <span>
+                            <strong>Redeterminação (em branco)</strong>
+                            <small>Modelo padronizado EVB em branco para impressão e preenchimento manual por especialistas.</small>
                         </span>
                     </label>
                 </fieldset>
+
+                <div id="quantidadeBrancoWrap" class="evb-blank-qty-bar" style="display: none;">
+                    <label for="quantidadeBranco">
+                        Quantidade de etiquetas em branco:
+                        <input type="number" id="quantidadeBranco" min="1" max="180" step="1" value="18">
+                    </label>
+                    <span class="evb-blank-qty-hint">18 etiquetas preenchem exatamente 1 folha A4 (2 colunas x 9 linhas).</span>
+                </div>
             </div>
         </div>
 
@@ -198,7 +213,7 @@
             <div class="footer-section">
                 <h3>EVB Labels</h3>
                 <p>Geração de etiquetas complementares a partir de planilhas e códigos de barras do JABOT.</p>
-                <p>Versão 2.0 - Maio de 2026.</p>
+                <p>Versão 2.1 - Dezembro de 2026.</p>
             </div>
             
             <div class="footer-section">
@@ -220,6 +235,6 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     
     <!-- Script Principal -->
-    <script defer src="script.js?v=20260630b"></script>
+    <script defer src="script.js?v=20261215a"></script>
 </body>
 </html>
