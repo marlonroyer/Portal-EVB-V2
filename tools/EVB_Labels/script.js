@@ -4,7 +4,8 @@ const state = {
     imagens: new Map(),
     registros: [],
     planilhaCarregada: false,
-    modeloEtiqueta: 'padrao'
+    modeloEtiqueta: 'padrao',
+    quantidadeBranco: 18
 };
 
 const elements = {
@@ -23,7 +24,9 @@ const elements = {
     progressText: document.getElementById('progressText'),
     progressDetail: document.getElementById('progressDetail'),
     etiquetasContainer: document.getElementById('etiquetas-container'),
-    labelModelInputs: Array.from(document.querySelectorAll('input[name="labelModel"]'))
+    labelModelInputs: Array.from(document.querySelectorAll('input[name="labelModel"]')),
+    quantidadeBrancoInput: document.getElementById('quantidadeBranco'),
+    quantidadeBrancoWrap: document.getElementById('quantidadeBrancoWrap')
 };
 
 function debugLog(...args) {
@@ -33,21 +36,315 @@ function debugLog(...args) {
 document.addEventListener('DOMContentLoaded', setup);
 
 function setup() {
+    ensureRedetPadraoStyles();
+    ensureBlankQuantityControl();
+
     hide(elements.previewCard);
     hide(elements.gerarPdfBtn);
     hide(elements.progressCard);
 
-    elements.imagensUploadArea.addEventListener('click', () => elements.imagensFile.click());
-    elements.excelUploadArea.addEventListener('click', () => elements.excelFile.click());
-    elements.imagensFile.addEventListener('change', handleImagesChange);
-    elements.excelFile.addEventListener('change', handleSpreadsheetChange);
-    elements.gerarPdfBtn.addEventListener('click', gerarPDF);
-    elements.labelModelInputs.forEach(input => input.addEventListener('change', handleModelChange));
+    if (elements.imagensUploadArea && elements.imagensFile) {
+        elements.imagensUploadArea.addEventListener('click', () => elements.imagensFile.click());
+        elements.imagensFile.addEventListener('change', handleImagesChange);
+    }
+    if (elements.excelUploadArea && elements.excelFile) {
+        elements.excelUploadArea.addEventListener('click', () => elements.excelFile.click());
+        elements.excelFile.addEventListener('change', handleSpreadsheetChange);
+    }
+    if (elements.gerarPdfBtn) {
+        elements.gerarPdfBtn.addEventListener('click', gerarPDF);
+    }
+    elements.labelModelInputs.forEach(input => {
+        if (input.checked) state.modeloEtiqueta = input.value || 'padrao';
+        input.addEventListener('change', handleModelChange);
+    });
+
+    atualizarControlesModo();
+    atualizarPreview();
+}
+
+function ensureRedetPadraoStyles() {
+    if (document.getElementById('evb-redet-padrao-styles')) return;
+
+    const style = document.createElement('style');
+    style.id = 'evb-redet-padrao-styles';
+    style.textContent = `
+        /* Controle de quantidade para etiquetas em branco */
+        .evb-blank-qty-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 12px 0;
+            padding: 10px 14px;
+            background: #f5f8f6;
+            border: 1px solid #d3ddd7;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: #1f352b;
+        }
+        .evb-blank-qty-bar label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+        }
+        .evb-blank-qty-bar input[type="number"] {
+            width: 82px;
+            padding: 5px 8px;
+            border: 1px solid #b9c8c0;
+            border-radius: 6px;
+            font-size: 0.92rem;
+            text-align: center;
+        }
+        .evb-blank-qty-hint {
+            font-size: 0.8rem;
+            color: #54685e;
+        }
+
+        /* Novo modelo padronizado de etiqueta de redeterminacao (dados e em branco)
+           Baseado no modelo EVB em PDF (102 mm x 29 mm, 18 etiquetas por folha A4)
+           com linhas finas e suaves para impressao e recorte */
+        .etiqueta.etiqueta-redet-padrao {
+            width: 102mm;
+            height: 29mm;
+            padding: 0 !important;
+            margin: 0;
+            background: #ffffff;
+            color: #111111;
+            box-sizing: border-box;
+            border: 0.8px solid rgba(0, 0, 0, 0.38) !important;
+            display: grid !important;
+            grid-template-columns: 19.5mm 1fr;
+            font-family: "Times New Roman", Times, Georgia, serif;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .etiqueta-redet-padrao *,
+        .etiqueta-redet-padrao *::before,
+        .etiqueta-redet-padrao *::after {
+            box-sizing: border-box;
+        }
+
+        /* Coluna esquerda: EVB / Tombo + LogoEVB.png */
+        .etiqueta-redet-padrao .redet-col-esq {
+            display: flex;
+            flex-direction: column;
+            border-right: 0.65px solid rgba(0, 0, 0, 0.25);
+            height: 100%;
+            min-width: 0;
+        }
+
+        .etiqueta-redet-padrao .redet-evb-box {
+            height: 9.8mm;
+            border-bottom: 0.65px solid rgba(0, 0, 0, 0.25);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 0.8mm 1mm;
+            text-align: center;
+            line-height: 1.08;
+        }
+
+        .etiqueta-redet-padrao .redet-evb-sigla {
+            font-size: 11pt;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            color: #111111;
+        }
+
+        .etiqueta-redet-padrao .redet-evb-num {
+            font-size: 7.4pt;
+            font-weight: 700;
+            color: #222222;
+            margin-top: 0.3mm;
+            white-space: nowrap;
+        }
+
+        .etiqueta-redet-padrao .redet-logo-box {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.2mm 1.5mm;
+            overflow: hidden;
+        }
+
+        .etiqueta-redet-padrao .redet-logo-img {
+            max-width: 100%;
+            max-height: 16.5mm;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* Coluna direita: Instituicao, Familia, Nome cientifico e Rodape Det / Data */
+        .etiqueta-redet-padrao .redet-col-dir {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-width: 0;
+        }
+
+        .etiqueta-redet-padrao .redet-instituicao {
+            height: 5.1mm;
+            border-bottom: 0.65px solid rgba(0, 0, 0, 0.24);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 1.8mm;
+            font-size: 8.6pt;
+            font-weight: 400;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #111111;
+        }
+
+        .etiqueta-redet-padrao .redet-familia-row {
+            height: 4.7mm;
+            border-bottom: 0.65px solid rgba(0, 0, 0, 0.24);
+            display: flex;
+            align-items: center;
+            padding: 0 2mm;
+            font-size: 8.8pt;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.2px;
+            color: #111111;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .etiqueta-redet-padrao .redet-taxon-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0.8mm 2mm;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        .etiqueta-redet-padrao .redet-nome-cientifico {
+            font-size: 10pt;
+            line-height: 1.15;
+            color: #111111;
+            word-break: break-word;
+        }
+
+        .etiqueta-redet-padrao .redet-nome-cientifico .genero,
+        .etiqueta-redet-padrao .redet-nome-cientifico .epiteto {
+            font-style: italic;
+            font-weight: 700;
+        }
+
+        .etiqueta-redet-padrao .redet-nome-cientifico .autor {
+            font-style: normal;
+            font-weight: 400;
+            font-size: 8.6pt;
+        }
+
+        .etiqueta-redet-padrao .redet-coletor-linha {
+            font-size: 7.4pt;
+            color: #333333;
+            margin-top: 0.6mm;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .etiqueta-redet-padrao .redet-rodape {
+            height: 6.2mm;
+            border-top: 0.65px solid rgba(0, 0, 0, 0.24);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 2mm;
+            padding: 0 2mm;
+            font-size: 9.2pt;
+            color: #111111;
+        }
+
+        .etiqueta-redet-padrao .redet-det-texto {
+            flex: 1;
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .etiqueta-redet-padrao .redet-data-texto {
+            flex-shrink: 0;
+            white-space: nowrap;
+            font-size: 9pt;
+            letter-spacing: 0.2px;
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function ensureBlankQuantityControl() {
+    if (elements.quantidadeBrancoInput) {
+        state.quantidadeBranco = parseQuantidadeBranco(elements.quantidadeBrancoInput.value);
+        elements.quantidadeBrancoInput.addEventListener('input', handleBlankQuantityChange);
+        return;
+    }
+
+    const wrap = document.createElement('div');
+    wrap.id = 'quantidadeBrancoWrap';
+    wrap.className = 'evb-blank-qty-bar';
+    wrap.style.display = 'none';
+    wrap.innerHTML = `
+        <label for="quantidadeBranco">
+            Quantidade de etiquetas em branco:
+            <input type="number" id="quantidadeBranco" min="1" max="180" step="1" value="18">
+        </label>
+        <span class="evb-blank-qty-hint">18 etiquetas preenchem exatamente 1 folha A4 (2 colunas x 9 linhas).</span>
+    `;
+
+    const anchor = elements.previewCard || elements.emptyPreview;
+    if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(wrap, anchor);
+    }
+
+    elements.quantidadeBrancoWrap = wrap;
+    elements.quantidadeBrancoInput = wrap.querySelector('#quantidadeBranco');
+    if (elements.quantidadeBrancoInput) {
+        elements.quantidadeBrancoInput.addEventListener('input', handleBlankQuantityChange);
+    }
+}
+
+function parseQuantidadeBranco(rawValue) {
+    const num = parseInt(rawValue, 10);
+    if (!Number.isFinite(num) || num < 1) return 1;
+    return Math.min(num, 180);
+}
+
+function handleBlankQuantityChange(event) {
+    state.quantidadeBranco = parseQuantidadeBranco(event.target.value);
+    if (state.modeloEtiqueta === 'redeterminacao-branco') {
+        atualizarPreview();
+    }
 }
 
 function handleModelChange(event) {
     state.modeloEtiqueta = event.target.value || 'padrao';
+    atualizarControlesModo();
     atualizarPreview();
+}
+
+function atualizarControlesModo() {
+    const isBlankMode = state.modeloEtiqueta === 'redeterminacao-branco';
+    if (elements.quantidadeBrancoWrap) {
+        elements.quantidadeBrancoWrap.style.display = isBlankMode ? '' : 'none';
+    }
 }
 
 async function handleImagesChange(event) {
@@ -224,6 +521,7 @@ function processarDadosExcel(rows) {
         const codigoBarras = getBarcodeFileName(numtombo);
 
         registros.push({
+            numtombo,
             evb: numtombo ? `EVB ${numtombo}` : '',
             familia: cleanCell(linha[mapeamentoColunas.family]),
             genero: cleanCell(linha[mapeamentoColunas.genus]),
@@ -275,6 +573,23 @@ function encontrarIndice(cabecalhos, possiveisNomes) {
 function atualizarPreview() {
     elements.etiquetasContainer.innerHTML = '';
 
+    // Modo em branco: gera etiquetas diretamente sem exigir planilha
+    if (state.modeloEtiqueta === 'redeterminacao-branco') {
+        const qtd = parseQuantidadeBranco(state.quantidadeBranco);
+        const fragment = document.createDocumentFragment();
+        for (let i = 0; i < qtd; i++) {
+            fragment.appendChild(criarEtiquetaRedeterminacaoBranco());
+        }
+        elements.etiquetasContainer.appendChild(fragment);
+
+        show(elements.previewCard);
+        show(elements.gerarPdfBtn);
+        hide(elements.emptyPreview);
+        const modo = getModeloAtual().labelSuffix;
+        elements.etiquetaCount.textContent = `${qtd} etiqueta${qtd > 1 ? 's' : ''}${modo}`;
+        return;
+    }
+
     if (!state.planilhaCarregada || state.registros.length === 0) {
         hide(elements.previewCard);
         hide(elements.gerarPdfBtn);
@@ -298,14 +613,32 @@ function atualizarPreview() {
 function criarEtiquetaPorModelo(registro) {
     if (state.modeloEtiqueta === 'redeterminacao') return criarEtiquetaRedeterminacao(registro);
     if (state.modeloEtiqueta === 'redeterminacao-simples') return criarEtiquetaRedeterminacaoSimples(registro);
+    if (state.modeloEtiqueta === 'redeterminacao-branco') return criarEtiquetaRedeterminacaoBranco();
     return criarEtiqueta(registro);
 }
 
 function getModeloAtual() {
     const modelos = {
-        padrao: { labelSuffix: '', fileName: 'etiquetas.pdf' },
-        redeterminacao: { labelSuffix: ' de redeterminação', fileName: 'etiquetas_redeterminacao.pdf' },
-        'redeterminacao-simples': { labelSuffix: ' de redeterminação simples', fileName: 'etiquetas_redeterminacao_simples.pdf' }
+        padrao: {
+            labelSuffix: '',
+            fileName: 'etiquetas.pdf',
+            usaLayoutRedetPadrao: false
+        },
+        redeterminacao: {
+            labelSuffix: ' de redeterminação',
+            fileName: 'etiquetas_redeterminacao.pdf',
+            usaLayoutRedetPadrao: false
+        },
+        'redeterminacao-simples': {
+            labelSuffix: ' de redeterminação (planilha)',
+            fileName: 'etiquetas_redeterminacao_simples.pdf',
+            usaLayoutRedetPadrao: true
+        },
+        'redeterminacao-branco': {
+            labelSuffix: ' de redeterminação (em branco)',
+            fileName: 'etiquetas_redeterminacao_em_branco.pdf',
+            usaLayoutRedetPadrao: true
+        }
     };
     return modelos[state.modeloEtiqueta] || modelos.padrao;
 }
@@ -404,39 +737,92 @@ function criarEtiquetaRedeterminacao(registro) {
     return etiqueta;
 }
 
-function criarEtiquetaRedeterminacaoSimples(registro) {
+/* --------------------------------------------------------------------------
+   Modelo padronizado de Redeterminacao (inspirado no PDF do EVB):
+   - Versao preenchida com dados da planilha (criarEtiquetaRedeterminacaoSimples)
+   - Versao em branco para especialistas visitantes (criarEtiquetaRedeterminacaoBranco)
+   -------------------------------------------------------------------------- */
+function criarEtiquetaRedetPadraoBase(registro, emBranco) {
     const etiqueta = document.createElement('div');
-    etiqueta.className = 'etiqueta etiqueta-redeterminacao-simples';
+    etiqueta.className = 'etiqueta etiqueta-redet-padrao';
 
-    const conteudo = document.createElement('div');
-    conteudo.className = 'redet-simples-conteudo';
+    // Coluna esquerda: EVB (+ tombo quando preenchido) e LogoEVB.png
+    const colEsq = document.createElement('div');
+    colEsq.className = 'redet-col-esq';
 
-    appendText(conteudo, 'div', 'evb', registro.evb);
-    appendText(conteudo, 'div', 'nome-aceito-label', 'Nome aceito:');
-    conteudo.appendChild(criarNomeCientifico(registro, 'nome-cientifico nome-cientifico-redet-simples'));
-    appendText(conteudo, 'div', 'familia', registro.familia);
+    const evbBox = document.createElement('div');
+    evbBox.className = 'redet-evb-box';
+    appendText(evbBox, 'div', 'redet-evb-sigla', 'EVB');
+    if (!emBranco && registro && registro.numtombo) {
+        appendText(evbBox, 'div', 'redet-evb-num', registro.numtombo);
+    }
+    colEsq.appendChild(evbBox);
 
-    const linhaColetor = document.createElement('div');
-    linhaColetor.className = 'linha-coletor linha-coletor-redet-simples';
-    appendText(linhaColetor, 'span', 'Coletor', registro.coletor ? `Col.: ${registro.coletor}` : 'Col.:');
-    if (registro.coletor && registro.numeroColeta) linhaColetor.appendChild(document.createTextNode(' '));
-    appendText(linhaColetor, 'span', 'NumeroColeta', registro.numeroColeta);
-    conteudo.appendChild(linhaColetor);
-
-    const determinadorTexto = registro.determinador
-        ? `Det.: ${registro.determinador}`
-        : 'Det.:';
-    appendText(conteudo, 'div', 'redeterminador', determinadorTexto);
-    appendText(conteudo, 'div', 'data-redeterminacao', `Data: ${formatDeterminationDate(registro) || '____ / ____ / ____'}`);
-
+    const logoBox = document.createElement('div');
+    logoBox.className = 'redet-logo-box';
     const logo = document.createElement('img');
     logo.src = 'LogoEVB.png';
     logo.alt = 'Logo EVB';
-    logo.className = 'redet-simples-logo';
+    logo.className = 'redet-logo-img';
+    logoBox.appendChild(logo);
+    colEsq.appendChild(logoBox);
 
-    etiqueta.appendChild(conteudo);
-    etiqueta.appendChild(logo);
+    // Coluna direita: Cabecalho UNILA, Familia, Area do Nome Cientifico e Rodape Det / Data
+    const colDir = document.createElement('div');
+    colDir.className = 'redet-col-dir';
+
+    appendText(
+        colDir,
+        'div',
+        'redet-instituicao',
+        'Universidade Federal de Integração Latino - Americana'
+    );
+
+    appendText(
+        colDir,
+        'div',
+        'redet-familia-row',
+        emBranco ? '' : (registro.familia || '')
+    );
+
+    const taxonArea = document.createElement('div');
+    taxonArea.className = 'redet-taxon-area';
+
+    if (!emBranco && registro) {
+        taxonArea.appendChild(criarNomeCientifico(registro, 'redet-nome-cientifico'));
+
+        if (registro.coletor || registro.numeroColeta) {
+            const colInfo = [registro.coletor, registro.numeroColeta].filter(Boolean).join(' ');
+            appendText(taxonArea, 'div', 'redet-coletor-linha', `Col.: ${colInfo}`);
+        }
+    }
+    colDir.appendChild(taxonArea);
+
+    const rodape = document.createElement('div');
+    rodape.className = 'redet-rodape';
+
+    const detTexto = !emBranco && registro && registro.determinador
+        ? `Det: ${registro.determinador}`
+        : 'Det:';
+    const dataTexto = !emBranco && registro && formatDeterminationDate(registro)
+        ? formatDeterminationDate(registro)
+        : '___/___/___';
+
+    appendText(rodape, 'span', 'redet-det-texto', detTexto);
+    appendText(rodape, 'span', 'redet-data-texto', dataTexto);
+    colDir.appendChild(rodape);
+
+    etiqueta.appendChild(colEsq);
+    etiqueta.appendChild(colDir);
     return etiqueta;
+}
+
+function criarEtiquetaRedeterminacaoSimples(registro) {
+    return criarEtiquetaRedetPadraoBase(registro, false);
+}
+
+function criarEtiquetaRedeterminacaoBranco() {
+    return criarEtiquetaRedetPadraoBase(null, true);
 }
 
 async function gerarPDF() {
@@ -452,11 +838,14 @@ async function gerarPDF() {
         return;
     }
 
+    const modelo = getModeloAtual();
     const doc = new jsPDF('p', 'mm', 'a4');
-    const larguraEtiqueta = 105;
-    const alturaEtiqueta = 29.7;
-    const margemX = 0;
-    const margemY = 10;
+
+    // Dimensoes ajustadas para o modelo padronizado (18 etiquetas/pagina com margem segura)
+    const larguraEtiqueta = modelo.usaLayoutRedetPadrao ? 101 : 105;
+    const alturaEtiqueta = modelo.usaLayoutRedetPadrao ? 29 : 29.7;
+    const margemX = modelo.usaLayoutRedetPadrao ? 4 : 0;
+    const margemY = modelo.usaLayoutRedetPadrao ? 14 : 10;
     const maxEtiquetasPorLinha = 2;
 
     let x = margemX;
@@ -494,7 +883,7 @@ async function gerarPDF() {
         }
 
         updateProgress(100, 'PDF gerado com sucesso!');
-        doc.save(getModeloAtual().fileName);
+        doc.save(modelo.fileName);
     } catch (error) {
         console.error('Erro ao gerar PDF:', error);
         updateProgress(0, 'Erro ao gerar PDF.');
@@ -514,8 +903,9 @@ function appendText(parent, tagName, className, value) {
 }
 
 function updateStatus(container, text, className) {
+    if (!container) return;
     const statusText = container.querySelector('.status-text');
-    statusText.textContent = text;
+    if (statusText) statusText.textContent = text;
     container.className = `status-indicator ${className}`;
 }
 
